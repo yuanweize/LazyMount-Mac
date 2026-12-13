@@ -60,10 +60,10 @@ struct VolumeRow: Identifiable, Equatable {
         return !(0..<90).contains(Date().timeIntervalSince(time))
     }
     var health: Health { stale ? .unknown : snapshot?.health ?? .unknown }
-    var safeToDetach: Bool {
-        guard !stale, identityVerified, let evidence = snapshot?.observation else { return false }
-        return evidence.dirtyWrites == .idle && evidence.handles != .active && evidence.failure == .none
-    }
+    /// Mutations the runtime safety gate would currently accept, evaluated by
+    /// `MountCoordinator.checkSafety` over the same published snapshots.
+    var permitted: Set<Mutation> = []
+    func permits(_ requested: Mutation) -> Bool { mutation == nil && permitted.contains(requested) }
 
     var status: LocalizedStringKey {
         if let mutation {
@@ -158,7 +158,7 @@ struct QuickVolume: Identifiable, Equatable {
 
     init(_ row: VolumeRow) {
         status = row.status
-        safeToDetach = row.safeToDetach
+        permitted = row.mutation == nil ? row.permitted : []
         absent = row.presence == .absent
         id = row.id
         name = row.name
@@ -179,8 +179,9 @@ struct QuickVolume: Identifiable, Equatable {
     }
 
     let status: LocalizedStringKey
-    let safeToDetach: Bool
+    let permitted: Set<Mutation>
     let absent: Bool
+    func permits(_ requested: Mutation) -> Bool { permitted.contains(requested) }
     var warning: Bool { [.blocked, .degraded].contains(health) }
 }
 
@@ -540,7 +541,7 @@ final class MenuModel: ObservableObject {
 
     private func publishRows(configuration: NativeConfiguration, snapshots: [MountSnapshot],
                              operations: [RuntimeOperation] = []) {
-        let next = configuration.mounts.map { spec in
+        let next = Self.withPermissions(configuration.mounts.map { spec in
             let profile = configuration.profile(for: spec.id)
             let operation = operations.first { $0.mount == spec.id }
             let fallbackName = URL(fileURLWithPath: spec.mountPoint).lastPathComponent
@@ -557,8 +558,28 @@ final class MenuModel: ObservableObject {
             return VolumeRow(spec: spec, name: profile?.displayName ?? fallbackName,
                              enabled: profile?.enabled ?? true, engine: engine, snapshot: snapshot,
                              operationID: operation?.id, mutation: operation?.mutation)
-        }
+        })
         if next != rows { rows = next }
+    }
+
+    /// Evaluate the runtime's own safety gate against the published snapshots. Stale or
+    /// missing evidence fails closed, exactly as the coordinator treats it.
+    static func withPermissions(_ rows: [VolumeRow]) -> [VolumeRow] {
+        guard let topology = try? Topology(rows.map(\.spec)) else { return rows }
+        let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+        let lookup: (MountID) throws -> MountSnapshot = { id in
+            guard let row = byID[id], !row.stale, let snapshot = row.snapshot else {
+                throw SafetyError.staleObservation(id)
+            }
+            return snapshot
+        }
+        return rows.map { row in
+            var row = row
+            row.permitted = Set([Mutation.mount, .normalUnmount, .normalRemount].filter {
+                (try? MountCoordinator.checkSafety($0, for: row.id, in: topology, snapshot: lookup)) != nil
+            })
+            return row
+        }
     }
 
     private func publishQuick() {

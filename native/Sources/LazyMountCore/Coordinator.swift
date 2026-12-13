@@ -144,6 +144,15 @@ public actor MountCoordinator {
         return record.snapshot
     }
     private func requireSafe(_ id: MountID, _ mutation: Mutation) throws {
+        try Self.checkSafety(mutation, for: id, in: topology) { try current($0) }
+    }
+
+    /// The single safety gate for user and scheduled mutations. The runtime calls it with
+    /// its own freshness window; the interface calls it with published snapshots so that
+    /// enabled controls never offer an operation the runtime would refuse.
+    /// `snapshot` returns the current snapshot for a mount or throws `staleObservation`.
+    public static func checkSafety(_ mutation: Mutation, for id: MountID, in topology: Topology,
+                                   snapshot current: (MountID) throws -> MountSnapshot) throws {
         guard let spec = topology.mounts[id] else { throw SafetyError.unknownMount }
         let s = try current(id), o = s.observation
         // Every transitive dependency must be current and independently healthy.
@@ -162,7 +171,7 @@ public actor MountCoordinator {
             }
             return
         }
-        guard Self.identityMatches(spec, o), o.filesystemID != nil
+        guard identityMatches(spec, o), o.filesystemID != nil
         else { throw SafetyError.unverifiedIdentity(id) }
         guard o.handles == .idle, o.dirtyWrites == .idle else { throw SafetyError.busyOrUnknown(id) }
         // A normal remount may handle verified read failures, not permission,

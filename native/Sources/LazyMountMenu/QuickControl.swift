@@ -150,20 +150,20 @@ struct QuickControl: View {
                 Button { openFinder(item.id) } label: { Image(systemName: "folder") }
                     .help("Open in Finder").accessibilityLabel("Open in Finder")
             }
-            let held = model.state.rows.contains { $0.parents.contains(item.id) && !$0.absent }
-            let blocked = model.state.service != .active || !item.enabled || held || (item.mounted && !item.safeToDetach)
+            // The coordinator gate the runtime enforces, plus service and profile state.
+            let available = model.state.service == .active && item.enabled
             Menu {
                 Button("Open in Finder") { openFinder(item.id) }
                     .disabled(!item.canOpen)
                 Divider()
                 if item.mounted {
                     Button("Disconnect") { perform(item.id, .normalUnmount) }
-                        .disabled(blocked)
+                        .disabled(!available || !item.permits(.normalUnmount))
                     Button("Reconnect") { perform(item.id, .normalRemount) }
-                        .disabled(blocked)
+                        .disabled(!available || !item.permits(.normalRemount))
                 } else if item.absent {
                     Button("Connect") { perform(item.id, .mount) }
-                        .disabled(blocked)
+                        .disabled(!available || !item.permits(.mount))
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")

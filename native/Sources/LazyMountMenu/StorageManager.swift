@@ -894,13 +894,15 @@ private struct VolumeInspector: View {
                 HStack(spacing: 8) {
                     if row.presence == .mounted {
                         Button("Disconnect") { model.operate(row.id, .normalUnmount) }
+                            .disabled(!row.permits(.normalUnmount))
                         Button("Reconnect") { model.operate(row.id, .normalRemount) }
+                            .disabled(!row.permits(.normalRemount))
                     } else if row.presence == .absent {
                         Button("Connect") { model.operate(row.id, .mount) }
+                            .disabled(!row.permits(.mount))
                     }
                 }
                 .controlSize(.small)
-                .disabled(dependent != nil || row.stale || (row.presence == .mounted && !row.safeToDetach))
                 .padding(.top, 6)
             }
             Divider()
