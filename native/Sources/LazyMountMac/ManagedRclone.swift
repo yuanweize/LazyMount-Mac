@@ -267,8 +267,8 @@ enum ManagedRclone {
         else { throw ProductionBackendError.unsuccessful }
 
         var argv = ([executable] + arguments).map { strdup($0) } + [nil]
-        var env = ["HOME=" + NSHomeDirectory(), "PATH=/usr/bin:/bin:/usr/sbin:/sbin", "LC_ALL=C"]
-            .map { strdup($0) } + [nil]
+        let environment: [String] = ["HOME=" + NSHomeDirectory(), "PATH=/usr/bin:/bin:/usr/sbin:/sbin", "LC_ALL=C"]
+        var env = environment.map { strdup($0) } + [nil]
         defer { argv.forEach { free($0) }; env.forEach { free($0) } }
         guard argv.dropLast().allSatisfy({ $0 != nil }), env.dropLast().allSatisfy({ $0 != nil })
         else { throw ProductionBackendError.unsuccessful }

@@ -44,14 +44,18 @@ def runtime_status(home, active=False):
     return status
 
 
-def wait_ready(home, active=False):
+def wait_ready(home, active=False, expected_checks=0):
     deadline = time.monotonic() + (65 if active else 15)
     while time.monotonic() < deadline:
         try:
-            return runtime_status(home, active)
+            status = runtime_status(home, active)
+            # launchd can expose IPC before the first storage inventory arrives.
+            if not expected_checks or len(status.get('checks', [])) >= expected_checks:
+                return status
         except (InstallerError, FileNotFoundError):
-            time.sleep(.25)
-    raise InstallerError('LaunchAgent did not answer the local IPC before its startup deadline')
+            pass
+        time.sleep(.25)
+    raise InstallerError('Startup incomplete. Inspect service status and storage checks before retrying')
 
 
 def verify_agent(path, expected):
@@ -185,7 +189,8 @@ def main(home, mode, revision=None):
                 print(result.stdout.decode().strip())
         finally:
             bootstrap(domain, path)
-        print(json.dumps(wait_ready(home, active), sort_keys=True))
+        check_count = len(status['checks']) if active else 0
+        print(json.dumps(wait_ready(home, active, check_count), sort_keys=True))
         return
 
     app = home / 'Applications/LazyMount.app'

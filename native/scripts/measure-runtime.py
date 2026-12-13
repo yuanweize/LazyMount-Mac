@@ -62,7 +62,7 @@ def job(label):
 def table():
     rows = subprocess.check_output(['/bin/ps', '-axo', 'pid=,ppid=,comm='], text=True).splitlines()
     result = {}
-    runtime = job('org.lazymount.native')
+    runtime = job('org.lazymount.native') or job('org.lazymount.native.bundled')
     legacy = job('com.lazymount')
     if runtime:
         result[runtime] = 'nativeRuntime'
