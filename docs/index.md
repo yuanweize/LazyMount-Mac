@@ -1,77 +1,41 @@
----
-title: LazyMount-Mac Documentation — High-Performance macOS Storage Mount Manager
-description: Production-grade macOS mount automation for SMB network shares, APFS sparsebundles, and Rclone cloud storage with automated self-healing.
-canonical: https://yuanweize.github.io/LazyMount-Mac/
----
+# Using LazyMount 4.0 Preview 1
 
-# LazyMount-Mac Documentation
+[English overview](../README.md) · [中文说明](../README_CN.md) · [Build guide](../native/README.md) · [Compatibility and recovery](engineering/native-runtime.md)
 
-> **Expand your Mac storage effortlessly** — Automated, resilient SMB and cloud storage mounting for macOS power users, NAS gamers, and homelab architects.
+## First launch
 
----
+1. Download your architecture's ZIP and SHA256SUMS from the [same release](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0-preview.1). Run `shasum -a 256 LazyMount-*.zip` and compare the entire digest with the line for that filename. This checks file integrity. The archives have ad hoc signatures without a verified publisher identity. Keep Gatekeeper enabled. If macOS blocks launch, use a trusted local build.
+2. On a clean account, unpack once into `~/Applications`. Keep the app there. Open it and choose **Storage Manager → Settings → General → Set Up Storage**. If an older installation appears, follow the migration section below.
+3. Choose **Enable Background Service** and grant Login Items approval if prompted. Wait for the service to report its state. The bundled service uses macOS Service Management. Never register the separate developer LaunchAgent alongside it.
+4. Review the paths and identity of each connection. During observation the service can inspect storage without taking management control. Only on a fresh machine with no competing writer, choose **Enable Native Storage Management**. The first activation starts paused. Enable the connections you want, then resume automatic mounting.
 
-## 📚 Technical Guides & Troubleshooting
+## Connect and inspect
 
-### High-Intent Troubleshooting & Deep Dives
+- **SMB** · Use the exact host, port, account and share associated with the credential. Check background access in Security. A foreground Finder connection alone cannot prove unattended reconnect.
+- **APFS** · Add the backing share first. Select a verified image and check its volume UUID and dependency. Keep an independent backup and exclude other writers. Image creation requires Active mode and supported publication semantics. A virtual volume can have more space than its backing share.
+- **Rclone** · Configure a named remote in Rclone first. Select a compatible executable and a dedicated cache for that mount. Keep the same cache and flags across recovery. Never start another process on that cache. Check Transfers before disconnecting.
+- **Daily use** · Click the menu item for quick controls or open Storage Manager for details. Use Storage → Topology to see dependencies. For planned work pause automatic mounting, close clients, wait for writes and disconnect children before parents. Resume only after verification.
 
-1. **[Fixing Steam Disk Write Error on macOS](troubleshooting/steam-disk-write-error-macos.md)**  
-   Diagnose ENOTSUP, EROFS, EACCES, and real I/O failures without assuming filesystem corruption. Covers safe reattachment and read/write verification.
+## Migrate or upgrade
 
-2. **[APFS Sparsebundle NAS Recovery & Optimization](guides/apfs-sparsebundle-nas-recovery.md)**  
-   Plist/UUID identity, verified writes, normal reattachment, backup-gated offline repair, and correct fsck parameter semantics.
+**Shell versions and early observers.** Inspect the old installation offline through Set Up Storage. Keep original files, credentials, launch jobs and cache for rollback. Imported profiles start disabled. Resolve unverified IDs separately. The [migration procedure](engineering/native-runtime.md#migration-and-rollback) requires exclusive ownership and a maintenance window. Importing settings cannot retire a running writer.
 
-3. **[Automounting SMB Shares on macOS Using Launchd](guides/macos-automount-smb-launchd.md)**  
-   Overcoming Finder login item limitations with reliable, headless LaunchAgents, sleep/wake network checks, and macOS Keychain integration.
+**Already Active.** Do not rerun migration. Preserve the existing signing identity. For the dedicated LaunchAgent, follow the [signed upgrade](../native/README.md#upgrade-an-active-dedicated-agent). For a bundled service, schedule maintenance before changing the app. Preview 1 has no automated signed updater. Retain the previous bundle and verify identity, permissions and queue after replacement.
 
-4. **[Rclone Cloud Storage Mount with Launchd & FUSE-T](guides/rclone-launchd-macos.md)**  
-   Mounting cloud drives (Google Drive, Dropbox, SFTP, S3) with full VFS local caching on modern Apple Silicon Macs without reducing kernel security.
+## Stop or remove
 
----
+**Quit UI** closes the menu client. The service remains independent. To retire managed storage, pause automation, close open files, verify remote persistence and clean queues, then normally disconnect each child and finally its parent. Stop if a mount is busy, unknown or blocked.
 
-## ⚡ Quick Architecture Overview
+For the bundled service, disable its background item in macOS Login Items after draining. Confirm the runtime and workers have exited before archiving the app. A disabled registration may remain in System Settings. For an explicit observation job use the [developer removal steps](../native/README.md#observation-only). The dedicated Active agent refuses unattended removal. Retire that job in a maintenance window with the original installer record and rollback copy. Never remove a running owner's files. Preserve Keychain items, configuration, journals, images and Rclone cache. Shared dependencies have their own lifecycle.
 
-```mermaid
-graph LR
-    SystemBoot["macOS Boot / Wake"] --> LaunchdAgent["Launchd Agent"]
-    LaunchdAgent --> Script["mount_manager.sh"]
-    Script --> SocketCheck{"Socket Health Check"}
-    SocketCheck -- Reachable --> MountSMB["Mount SMB Shares"]
-    MountSMB --> APFSAttach["DiskImages2 when supported"]
-    APFSAttach --> LivenessWatchdog["4 KiB write / fsync / readback"]
-    LivenessWatchdog -- IO Failure --> SelfHeal["Idle check + normal reattach"]
-    SelfHeal --> Approval["Backup-gated offline repair, if needed"]
-```
+## FAQ
 
----
+**Why is a mounted volume marked unverified?** The kernel reports an attachment. A matching identity and successful read are separately required. Check Diagnostics for a timeout or mismatch.
 
-## 🚀 Quick Start
+**Why is the queue unknown?** The protected endpoint, process or VFS could not be attributed. Leave writes and cache intact. An unknown queue cannot establish safe removal.
 
-```bash
-# Clone repository
-git clone https://github.com/yuanweize/LazyMount-Mac.git
-cd LazyMount-Mac
+**Can I repair a sparsebundle automatically?** LazyMount does not perform modifying repairs. Stop writers, protect the backing copy and investigate offline.
 
-# Install the per-user LaunchAgent and preserve any existing local settings
-./install.sh install
+**Why did an upgrade stop?** Check for an open menu app, a changed signing requirement, pending operations, errors or missing write-back evidence. Resolve the cause and retry with the original identity.
 
-# Set SMB, APFS, and/or Rclone settings without hardcoded usernames
-nano ~/Scripts/mount_manager.local.sh
-
-# Activate and inspect
-./install.sh restart
-./install.sh status
-tail -n 40 ~/Library/Logs/LazyMount/manager.log
-```
-
----
-
-## 📄 Release notes and validation
-
-Read [CHANGELOG](../CHANGELOG.md) for v3.0.0–v3.0.2 migration and [the v3 validation report](validation-v3.md) for real-image testing, ownership regression, and remaining limits.
-
----
-
-## 📄 License & Maintainer
-
-Maintained with care by **Weize Yuan** ([@yuanweize](https://github.com/yuanweize)).  
-Licensed under the [MIT License](https://github.com/yuanweize/LazyMount-Mac/blob/main/LICENSE).
+**What should I share in a bug report?** Include versions, mode, backend and redacted steps. Review every field first. See [security reporting](../SECURITY.md).

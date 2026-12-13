@@ -1,0 +1,23 @@
+{
+  "originHash" : "555c227212e3f22ec3429c2d0bf7538d4b25435eeda28d0cc57e58dede9f5a74",
+  "pins" : [
+    {
+      "identity" : "amsmb2",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/amosavian/AMSMB2.git",
+      "state" : {
+        "revision" : "8d8e19ebeaf71cca1f66b3689034b58ba333c44f"
+      }
+    },
+    {
+      "identity" : "swift-system",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-system.git",
+      "state" : {
+        "revision" : "97add3185a407c9c2a8b5a09578c49bda2706dba",
+        "version" : "1.9.1"
+      }
+    }
+  ],
+  "version" : 3
+}

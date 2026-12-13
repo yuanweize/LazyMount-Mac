@@ -8,3 +8,7 @@ updates:
       actions:
         patterns:
           - "*"
+  - package-ecosystem: "swift"
+    directory: "/native"
+    schedule:
+      interval: "weekly"

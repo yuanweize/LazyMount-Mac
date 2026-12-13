@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "mounts": [
+    {
+      "id": { "rawValue": "historic-nas" },
+      "backend": "smb",
+      "mountPoint": "/Volumes/Files",
+      "expectedSource": "//reader@offline.example.test/Files",
+      "dependencies": []
+    },
+    {
+      "id": { "rawValue": "historic-apfs" },
+      "backend": "apfsImage",
+      "mountPoint": "/Volumes/Backup",
+      "expectedSource": "/Volumes/Files/image.sparsebundle",
+      "expectedUUID": "7F6D4341-C91A-4F62-9D8F-E6A14B3D4891",
+      "dependencies": [{ "rawValue": "historic-nas" }]
+    }
+  ]
+}

@@ -1,11 +1,13 @@
-# Security Policy
+# Security and privacy
 
-## Reporting Security Issues
+Report suspected vulnerabilities through [private GitHub reporting](https://github.com/yuanweize/LazyMount-Mac/security/advisories/new). If unavailable, request a private contact channel without posting exploit details. Include the build, architecture, mode, affected component and a minimal synthetic example. Remove credentials, tokens, private hosts, paths, usernames, UUIDs and identifying metadata. Never attach Keychain exports, Rclone configuration, raw sessions or production journals.
 
-If you identify a security vulnerability (such as permission escalation, unsafe script execution, or insecure credential storage in mount scripts), please report it responsibly:
+## Trust boundaries
 
-- **Do NOT open a public GitHub issue.**
-- Report privately via [GitHub Security Advisories](https://github.com/yuanweize/LazyMount-Mac/security/advisories/new) (actively monitored).
-- Alternatively, email `yuanweize@users.noreply.github.com` or the project maintainer directly.
-- Include detailed reproduction steps, macOS version, and minimal reproducible configuration.
-- I aim to acknowledge valid security reports as soon as practical, investigate the root cause, and coordinate a patch.
+- Preview 1 is ad hoc signed. A checksum verifies file consistency. It cannot authenticate the publisher. Use source you trust and keep macOS security controls enabled.
+- The per-user local socket trusts processes running as the same user. Protect the login session. Keep private state owner-only and never share the directory across accounts.
+- The background worker uses Keychain access without interactive prompts. Preserve the app and worker identity across upgrades. The Rclone control endpoint uses authenticated loopback. Keep the remote configuration and cache private.
+- A successful read, a completed sync and durable remote persistence are separate checks. Use independent backups. Do not force detach, clear a dirty cache or launch simultaneous writers to recover.
+- The Swift preview is the current development line. Historical installers and runtimes are retired. There is no automatic security update service in this preview.
+
+See [runtime architecture](docs/engineering/native-runtime.md) and [dependency notices](THIRD_PARTY.md).

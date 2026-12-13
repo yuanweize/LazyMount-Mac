@@ -1,16 +1,10 @@
-# Contributing to LazyMount-Mac
+# Contributing to LazyMount
 
-Thank you for contributing to LazyMount-Mac! LazyMount-Mac helps macOS users keep their network storage (SMB/Rclone) reliably mounted and automatically repairs corrupt APFS sparsebundles.
+Start with the [native guide](native/README.md) and [runtime decisions](docs/engineering/native-runtime.md). Swift is the supported application and runtime. Python and Bash are limited to packaging, maintenance, migration and tests.
 
-## How You Can Help
+1. Reproduce the issue with synthetic paths, accounts and a disposable backend. State the expected operation and what must remain unchanged.
+2. Keep storage policy in LazyMountCore, macOS adapters in LazyMountMac, protocol changes in LazyMountIPC and presentation in LazyMountMenu. Keep blocking I/O in workers. Preserve revision, identity, scope lock and journal checks.
+3. Add a regression test including failure or interruption. Run Swift, Python and disposable IPC tests. For UI changes check light and dark appearances, keyboard access, reduced motion and transparency, and all shipped locales.
+4. Include the tested OS, CPU, commands, results, skips and remaining risks in the pull request. Never publish raw diagnostics or real mount screenshots. Report vulnerabilities [privately](SECURITY.md).
 
-- **Testing**: Test across different macOS versions (macOS Sonoma, Sequoia, etc.) and NAS environments (Synology, TrueNAS, Unraid).
-- **Bug Reports**: Open an issue detailing your macOS version, network setup, and sanitized logs.
-  - **Important Log Sanitization**: Always redact passwords, mount tokens, user credentials, private filesystem paths, and sensitive internal IP addresses before posting logs publicly. For reports involving sensitive crash logs or credentials, use the private security channel in [SECURITY.md](SECURITY.md).
-- **Pull Requests**: Shell script enhancements, improved error handling, and documentation updates.
-
-## Script Guidelines
-
-- Follow POSIX / Bash standards where applicable.
-- Ensure scripts pass `shellcheck` when possible.
-- Avoid hardcoded paths; use user configurations in `mount_manager.local.sh`.
+For dependency changes update the lockfile, pinned source references, license bundle and source packaging together. Keep release archives and personal signing material outside Git. CI exercises hosted builds and disposable tests. Production interruptions require a planned maintenance window.

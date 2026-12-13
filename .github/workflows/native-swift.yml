@@ -1,0 +1,73 @@
+name: Native Swift
+on:
+  push:
+    paths: ['native/**', 'tests/**', 'LICENSE', '.github/workflows/native-swift.yml']
+  pull_request:
+    paths: ['native/**', 'tests/**', 'LICENSE', '.github/workflows/native-swift.yml']
+  workflow_dispatch:
+    inputs:
+      disposable_apfs:
+        description: Run the production APFS adapter on a disposable image using the Xcode 27 runner
+        default: false
+        type: boolean
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-26-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: test "$(uname -m)" = "${{ matrix.arch }}"
+      - run: swift --version
+      - name: Check shell syntax
+        run: |
+          for script in native/scripts/*.sh; do
+            bash -n "$script"
+          done
+      - run: python3 -m unittest discover -s tests -v
+      - run: swift test --package-path native
+      - run: swift build --package-path native -c release
+      - name: Headless IPC, journal and restart
+        run: python3 native/scripts/test-runtime-ipc.py native/.build/release/lazymount-runtime
+      - name: Build and verify signed archive
+        run: |
+          mkdir -p "$RUNNER_TEMP/strings"
+          swift build --package-path native -Xswiftc -emit-localized-strings \
+            -Xswiftc -emit-localized-strings-path -Xswiftc "$RUNNER_TEMP/strings"
+          native/scripts/build-preview-app.sh
+          python3 native/scripts/check-localizations.py --compiler-strings "$RUNNER_TEMP/strings" --bundle native/.build/preview/LazyMount.app
+          cd native/.build/dist
+          shasum -a 256 -c "LazyMount-4.0.0-preview.1-$(uname -m).zip.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lazymount-${{ matrix.arch }}
+          path: native/.build/dist/*preview.1*
+      - name: Install Rclone for isolated protocol checks
+        if: matrix.arch == 'arm64'
+        run: brew install rclone
+      - run: python3 native/scripts/test-rclone-status.py
+        if: matrix.arch == 'arm64'
+      - run: python3 native/scripts/test-rclone-replay.py
+        if: matrix.arch == 'arm64'
+  disposable-apfs:
+    if: github.event_name == 'workflow_dispatch' && inputs.disposable_apfs
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sw_vers
+          [[ "$(/usr/sbin/diskutil image attach --help)" == *--noMount* ]]
+          swift build --package-path native
+      - name: Isolated APFS fixture
+        run: |
+          LAZYMOUNT_PRODUCTION_APFS_TEST=1 swift test --package-path native \
+            --filter ProductionBackendTests.testProductionWorkerLineageAndLocalAPFSRemount | tee "$RUNNER_TEMP/apfs-test.log"
+          grep -F 'Fixture F_FULLFSYNC result: 0' "$RUNNER_TEMP/apfs-test.log"

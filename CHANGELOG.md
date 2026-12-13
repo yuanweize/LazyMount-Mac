@@ -1,5 +1,56 @@
 # Changelog
 
+## 4.0.0-preview.1 · Build 17 · 2026-12-13
+
+- Ship a Swift menu app, background runtime, CLI and isolated I/O worker. Retire the shell writer and old installers. Retain offline import, historical fixtures and migration checks.
+- Refine the floating sidebar, glass, popover, icons, contrast and motion. Support English and Simplified and Traditional Chinese.
+- Tie status to configuration revisions, discard stale refreshes, drain configuration work on shutdown and reject upgrades while write-back is unresolved.
+- Publish separate arm64 and x86_64 ad hoc builds with corresponding SMB source, license texts and SHA-256 checksums. See [preview limits](docs/engineering/native-release-checkpoint.md).
+
+## Internal builds 9–16 · 2026-12-13
+
+Added native storage views, setup, topology, file benchmark and event coalescing. Corrected SDK linkage and icon rendering. Restored unattended access to an existing credential, completed a single-host migration and exercised same-identity upgrades. [Engineering history](docs/engineering/native-implementation-handoff.md)
+
+## Historical development notes
+
+The following entries describe prior states and retired software. Use the current [guide](docs/index.md) for installation.
+
+## v4.0.0 runtime candidate build 8 — 2026-12-12
+
+- Fix the local macOS privacy denial when opening a fresh SMB credential test mount. Keep the durable marker in application state and use a private, exclusively created system temporary directory for the mount itself.
+- Distinguish NetFS permission errors from authentication failures. A blocked local mountpoint no longer prompts the user to check their password.
+- Check candidate Simplified Chinese coverage against Swift compiler-extracted interface keys.
+
+## v4.0.0 runtime candidate build 7 — 2026-12-12
+
+- Add native offline migration from v1–v4, a guided setup sheet and a bundled Observe service registration option.
+- Add SMB authorization through the foreground worker, followed by unattended credential verification and a separate read-only NetFS session before configuration commit.
+- Add journalled APFS sparsebundle creation to Active mode with an explicit backing selection, immutable UUID verification and exclusive publication.
+- Add a deterministic Storage Advisor that ranks options using the workload and available filesystem evidence.
+- Compile native localization resources from one String Catalog and verify candidate bundle resources in CI.
+- Record attributable legacy Rclone handoff blockers. The v3 writer remained active until Build 16.
+
+## v4.0.0 runtime candidate build 6 — 2026-12-12
+
+- Discover shared Rclone installations, preserve stable executable entries and verify mount commands and protected RC flags before starting a managed process.
+- Install a pinned official Rclone release into an explicitly chosen shared command directory without overwriting existing tools.
+- Add Disk Images navigation, import and read-only UUID lookup for attached DiskImages2 images.
+- Add a fresh read-only SMB credential diagnostic with an independent mountpoint and native writer exclusion. Production cutover remains blocked on authentication and legacy Rclone pending-write evidence.
+
+## v4.0.0 runtime candidate — 2026-12-12
+
+- Added the standalone launchd runtime, same-user Unix IPC, typed CLI and a resizable native storage manager.
+- Added revision-checked configuration editing and migration from the actual legacy configuration. Catalog support distinguishes provider metadata from verified protocols.
+- Added generation-fenced observations, bounded parallel operation scopes, durable intent reconciliation and transport backoff. The Rclone transfer view consumes authenticated queue telemetry.
+- The installed Native job runs in Observe mode. The legacy writer remains active while production Rclone write state and SMB credential reuse are unresolved.
+
+## v4.0.0 shadow candidate — 2026-12-12
+
+- Added the native storage observer, a versioned private configuration, redacted state, an on-demand I/O helper and coordinator-owned operation reservations.
+- Added real SMB and APFS identity and capacity inspection, a protected Rclone VFS queue adapter, and bounded workload validation on currently mounted volumes.
+- Hardened the v3 checkout against automatic force unmount, wrong filesystem or source, unsafe local directories, concurrent state writes and unattended First Aid.
+- Built an ad-hoc macOS package. Production cutover remains blocked on verification of the currently running legacy Rclone write queue.
+
 ## v3.0.2 — 2026-10-25
 
 - Respect macOS's volume ownership policy when attaching APFS images. An explicit `owners` option in v3.0.1 caused `EACCES` at the root of an existing root-owned image, although its user-owned game directory remained writable. A controlled automatic DiskImages2 remount without that option restored default disabled ownership and passed root create/write/fsync/readback.
@@ -20,4 +71,4 @@
 - Pin image identity using disk-image metadata, APFS physical stores, and volume UUID. Implement per-image locks, cooldown, safe normal eject, and backup/UUID-gated offline repair.
 - Keep SMB and Rclone workers independent from APFS health failures. Add unit and disposable APFS integration tests.
 
-See [docs/validation-v3.md](docs/validation-v3.md) for tested behavior and unverified scenarios. This project does not claim local-SSD reliability for network-backed sparsebundles.
+See [archived validation](https://github.com/yuanweize/LazyMount-Mac/blob/8f27904/docs/validation-v3.md) for tested behavior and unverified scenarios. This project does not claim local-SSD reliability for network-backed sparsebundles.

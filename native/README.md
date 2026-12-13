@@ -1,0 +1,62 @@
+# Native development
+
+Use the repository root, a macOS login account, Xcode with Swift 6, Python 3 and the Apple command line tools. The deployment target is macOS 13. SDK and DiskImages2 capabilities vary by host. SwiftPM resolves the [pinned packages](Package.resolved). Icon packaging uses sips and iconutil.
+
+## Build and test
+
+```bash
+swift test --package-path native
+python3 -m unittest discover -s tests -v
+bash native/scripts/build-preview-app.sh
+python3 native/scripts/test-runtime-ipc.py native/.build/preview/LazyMount.app/Contents/MacOS/lazymount-runtime
+```
+
+The build produces a host bundle under `native/.build/preview`. It reads `LAZYMOUNT_SIGN_IDENTITY` or the per-user fingerprint in `~/.config/lazymount/signing-identity`. A missing pin defaults to ad hoc signing. A configured but invalid identity fails the build. Signed local ZIPs stay in `native/.build/dist/local`. Never upload them.
+
+For the public preview, build both architectures explicitly. Only distribute the two ad hoc ZIPs, the matching SMB sources and SHA256SUMS from the top level of the distribution directory. Use a clean checkout. Cross-compilation alone does not establish hardware acceptance.
+
+```bash
+LAZYMOUNT_SIGN_IDENTITY=- bash native/scripts/build-preview-app.sh --arch arm64
+LAZYMOUNT_SIGN_IDENTITY=- bash native/scripts/build-preview-app.sh --arch x86_64
+bash native/scripts/package-sources.sh
+(cd native/.build/dist && shasum -a 256 *.zip *.tar.gz > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+```
+
+## Observation only
+
+For a fresh GUI setup use the [bundled service](../docs/index.md). Developers can instead install a dedicated observation job with the following commands. Explicit observation disables activation and restoration. Only one service may own the socket.
+
+```bash
+bash native/scripts/install-preview.sh install
+python3 native/scripts/install-runtime.py install
+python3 native/scripts/install-runtime.py status
+```
+
+To remove this observation job run `python3 native/scripts/install-runtime.py uninstall`, quit the menu client, then run `bash native/scripts/install-preview.sh uninstall`. The app is archived. Private state survives. Rebuild and repeat the install sequence to upgrade an observer.
+
+## Upgrade an Active dedicated agent
+
+For a previously migrated installation with the same signing pin, verify reads and idle transfers, avoid new writes and quit the menu app. Keep the original LaunchAgent and configuration. Run the following as the login user.
+
+```bash
+bash native/scripts/build-preview-app.sh &&
+python3 native/scripts/install-runtime.py upgrade &&
+python3 native/scripts/install-runtime.py status &&
+open "$HOME/Applications/LazyMount.app" --args --open-manager
+```
+
+The installer checks existing designated requirements, the job definition and pending work. It archives the old bundle and restarts the dedicated service. Check the returned mode, all identities, permissions and remote queue again. If recovery is required, inspect the job and journals first. Keep a single owner and use a matching signed rollback bundle. See [migration and rollback](../docs/engineering/native-runtime.md#migration-and-rollback).
+
+## Additional checks
+
+```bash
+strings_dir="$(mktemp -d)"
+swift build --package-path native -Xswiftc -emit-localized-strings -Xswiftc -emit-localized-strings-path -Xswiftc "$strings_dir"
+python3 native/scripts/check-localizations.py --compiler-strings "$strings_dir" --bundle native/.build/preview/LazyMount.app
+python3 native/scripts/test-rclone-status.py
+python3 native/scripts/test-rclone-replay.py
+```
+
+Use a fresh compiler output directory and clean build for complete extraction. Append `--release` to the catalog check to require the full language matrix for stable distribution. The preview checks English and both Chinese variants. The Rclone tests require a compatible local binary. Use `python3 native/scripts/test-samba-apfs.py --interruptions` only with disposable Docker storage. Real mount diagnostics can create files and cause load. Reserve those for authorized, backed-up test volumes.
+
+[Evidence and outstanding gates](../docs/engineering/native-release-checkpoint.md) · [Contributor checklist](../CONTRIBUTING.md)
