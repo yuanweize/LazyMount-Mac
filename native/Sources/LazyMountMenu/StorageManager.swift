@@ -631,7 +631,9 @@ struct StorageManagerView: View {
                         .foregroundStyle(.secondary)
                 } else if let automatic = model.automatic {
                     Toggle("Automatically mount enabled volumes", isOn: Binding(
-                        get: { automatic }, set: model.setAutomatic
+                        // An explicit closure avoids an @isolated(any) partial-application
+                        // thunk that crashes IRGen in Swift 6.3.
+                        get: { automatic }, set: { model.setAutomatic($0) }
                     ))
                     .toggleStyle(.switch).disabled(model.service != .active)
                 }
