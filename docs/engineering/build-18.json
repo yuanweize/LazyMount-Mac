@@ -1,0 +1,91 @@
+{
+  "version": "4.0.0-preview.1",
+  "build": 18,
+  "bundleVersion": "4.0.0",
+  "tag": "v4.0.0-preview.1",
+  "commit": "64de9a9ddd95dbbbc6bde8e006efd2ef93d0afc8",
+  "release": "https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0-preview.1",
+  "publishedUTC": "2026-12-14T15:46:10Z",
+  "prerelease": true,
+  "signature": "ad hoc",
+  "notarized": false,
+  "ci": "https://github.com/yuanweize/LazyMount-Mac/actions/runs/49324348220",
+  "runners": {
+    "native (macos-26, arm64)": {
+      "job": 151775980076,
+      "appleSwift": "6.3.3",
+      "swiftPassed": 74,
+      "swiftSkipped": 8,
+      "swiftFailed": 0,
+      "pythonPassed": 11,
+      "packagedIPCAndRestart": true,
+      "isolatedRcloneStatusAndReplay": "passed"
+    },
+    "native (macos-26-intel, x86_64)": {
+      "job": 151775980735,
+      "appleSwift": "6.3.3",
+      "swiftPassed": 74,
+      "swiftSkipped": 8,
+      "swiftFailed": 0,
+      "pythonPassed": 11,
+      "packagedIPCAndRestart": true,
+      "isolatedRcloneStatusAndReplay": "not run"
+    }
+  },
+  "catalog": {
+    "catalogEntries": 358,
+    "invariantEntries": 14,
+    "sourceAudit": "swiftCompiler",
+    "translatedEntries": {
+      "cs": 344,
+      "de": 344,
+      "es": 344,
+      "fr": 344,
+      "ja": 344,
+      "ko": 344,
+      "zh-Hans": 344,
+      "zh-Hant": 344
+    },
+    "unreferencedCatalogEntries": 0,
+    "untrackedStaticSwiftUILiterals": 0
+  },
+  "archiveVerification": {
+    "checkedMachOFilesPerArchitecture": 6,
+    "codesignDeepStrict": true,
+    "licenseFilesMatch": true,
+    "verifiedPinnedSMBSourceEntries": 225,
+    "arm64ExtractedIPC": {
+      "ipcRoundTrip": true,
+      "statusTracksRevision": true,
+      "observeOnlyMutationRejected": true,
+      "staleRevisionRejected": true,
+      "cleanStateDirectoryCreated": true,
+      "credentialCheckOnTestStateRejected": true,
+      "imageCreationInObserveRejected": true,
+      "migrationOnTestStateRejected": true,
+      "explicitObserveOverridesActivation": true,
+      "persistedPause": true,
+      "journalRestart": true,
+      "twoNormalExits": true
+    }
+  },
+  "anonymousDownloadVerified": true,
+  "assets": {
+    "LazyMount-4.0.0-preview.1-arm64.zip": {
+      "bytes": 6240993,
+      "sha256": "fb495a89b817e25dd7c219e89763393c9bb3b385cd088c92b74a67f28cb6ca2f"
+    },
+    "LazyMount-4.0.0-preview.1-SMB-sources.tar.gz": {
+      "bytes": 353996,
+      "sha256": "ca279619e644d012a36df1451aa2b95fe838257a4c06451d3b3b67e8f133bac8"
+    },
+    "LazyMount-4.0.0-preview.1-x86_64.zip": {
+      "bytes": 6704771,
+      "sha256": "8d1413bbe8d5bc0ef625c0187f464403066997e0bbe0f6e37476cd0b5d3702a9"
+    },
+    "SHA256SUMS": {
+      "bytes": 316,
+      "sha256": "8bc5210126812d463ebc370aa1575aa7c7d6a96cdc6d79c372f0a61c77096f05"
+    }
+  }
+}

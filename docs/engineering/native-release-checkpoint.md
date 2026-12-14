@@ -8,6 +8,14 @@ Public Build 18 is a separate build from the installed Build 17. The public bund
 
 The release process uses one successful native workflow for both ZIPs and the arm64 runner’s corresponding SMB source archive. Check the CI sidecars, unpack each ZIP, inspect each Mach-O architecture, verify deep strict signatures, confirm both pinned source trees and license texts, check the packaged catalog and exercise the extracted arm64 service in a temporary state directory. Do not install either app to test IPC. The manual disposable APFS job is outside the push matrix.
 
+### Published and verified · 2026-12-14
+
+[Tag CI 49324348220](https://github.com/yuanweize/LazyMount-Mac/actions/runs/49324348220) built [64de9a9](https://github.com/yuanweize/LazyMount-Mac/tree/v4.0.0-preview.1) on Apple Swift 6.3.3. Both native runners passed 74 Swift tests, skipped eight environment-dependent cases, passed 11 Python tests and verified the packaged service restart. The arm64 job also passed protected Rclone status and interrupted write replay. The manual APFS job was skipped.
+
+The [Build 18 manifest](build-18.json) records the tag assets, hashes and checks. Both ZIPs passed their sidecar hashes, architecture and ad hoc signature checks for all six binaries per app, strict bundle verification, license and localization checks. The extracted arm64 service passed isolated IPC and journal restart. All 225 SMB source entries matched the pinned trees. All four GitHub assets were downloaded anonymously and matched the staged files byte for byte. The downloaded [SHA256SUMS](https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.0.0-preview.1/SHA256SUMS) verified both ZIPs and the source archive. No branch artifacts were published.
+
+The installed Build 17 configuration, signing pin and runtime digests matched their pre-release baseline. The same service retained the ownership locks. No production app replacement or migration took place.
+
 ### Code and interface
 
 - The [failed Swift 6.3.3 run](https://github.com/yuanweize/LazyMount-Mac/actions/runs/49118441046) and [follow-up run](https://github.com/yuanweize/LazyMount-Mac/actions/runs/49180471816) cover both architectures. See the [engineering history](native-implementation-handoff.md) for the explicit closure, shared safety checks and subsequent fixes.
