@@ -33,6 +33,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: test "$(uname -m)" = "${{ matrix.arch }}"
+      - name: Check release version
+        id: release
+        run: |
+          source native/scripts/version.sh
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" == v* ]]; then
+            test "$GITHUB_REF_NAME" = "v$LAZYMOUNT_VERSION"
+          fi
+          echo "version=$LAZYMOUNT_VERSION" >> "$GITHUB_OUTPUT"
       - run: swift --version
       - name: Check shell syntax
         run: |
@@ -49,8 +57,12 @@ jobs:
           LAZYMOUNT_SIGN_IDENTITY=- native/scripts/build-preview-app.sh
           if [[ "$(uname -m)" == arm64 ]]; then native/scripts/package-sources.sh; fi
           python3 native/scripts/check-localizations.py --release --compiler-strings "$RUNNER_TEMP/strings" --bundle native/.build/preview/LazyMount.app
+          source native/scripts/version.sh
+          plist=native/.build/preview/LazyMount.app/Contents/Info.plist
+          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$LAZYMOUNT_VERSION"
+          test "$(plutil -extract CFBundleVersion raw "$plist")" = "$LAZYMOUNT_BUILD"
           cd native/.build/dist
-          shasum -a 256 -c "LazyMount-4.0.0-preview.1-$(uname -m).zip.sha256"
+          shasum -a 256 -c "LazyMount-$LAZYMOUNT_VERSION-$(uname -m).zip.sha256"
       # The packaging script already builds release with the intended SDK flags.
       # Exercise that same build instead of compiling release a second time.
       - name: Headless IPC, journal and restart
@@ -58,7 +70,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: lazymount-${{ matrix.arch }}
-          path: native/.build/dist/*preview.1*
+          if-no-files-found: error
+          path: |
+            native/.build/dist/LazyMount-${{ steps.release.outputs.version }}-${{ matrix.arch }}.zip
+            native/.build/dist/LazyMount-${{ steps.release.outputs.version }}-${{ matrix.arch }}.zip.sha256
+            native/.build/dist/LazyMount-${{ steps.release.outputs.version }}-SMB-sources.tar.gz
       - name: Install Rclone for isolated protocol checks
         if: matrix.arch == 'arm64'
         run: brew install rclone

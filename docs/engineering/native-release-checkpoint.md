@@ -1,6 +1,12 @@
-# LazyMount 4.0 Preview 1 · Build 18
+# LazyMount distribution record
 
-## Distribution · 2026-12-14
+## 4.0.0 · Build 19
+
+The release keeps the Swift sources, service identity and storage policy of Build 18. Packaging now reads [one version file](../../native/scripts/version.sh). The native workflow checks the tag and bundle, then selects versioned files explicitly. Keep the two architectures and corresponding sources together from one tag run. The signed local installation stays separate.
+
+## 4.0 Preview 1 · Build 18
+
+### Distribution · 2026-12-14
 
 [Release](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0-preview.1) · [Release notes](../releases/4.0.0-preview.1.md) · [Branch checks](https://github.com/yuanweize/LazyMount-Mac/actions/runs/49321623435) · [Workflow](../../.github/workflows/native-swift.yml)
 

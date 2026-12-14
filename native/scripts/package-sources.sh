@@ -2,6 +2,7 @@
 # Collect the exact SMB library sources, including SwiftPM's nested submodule.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/version.sh
 checkout=.build/checkouts/AMSMB2
 dest=.build/dist
 mkdir -p "$dest"
@@ -14,4 +15,4 @@ collect() {
 }
 collect "$checkout" 8d8e19ebeaf71cca1f66b3689034b58ba333c44f AMSMB2
 collect "$checkout/Dependencies/libsmb2" aedafb2c8742c83188e27841e270fdaad6035d41 AMSMB2/Dependencies/libsmb2
-COPYFILE_DISABLE=1 tar -czf "$dest/LazyMount-4.0.0-preview.1-SMB-sources.tar.gz" -C "$work" AMSMB2
+COPYFILE_DISABLE=1 tar -czf "$dest/LazyMount-$LAZYMOUNT_VERSION-SMB-sources.tar.gz" -C "$work" AMSMB2

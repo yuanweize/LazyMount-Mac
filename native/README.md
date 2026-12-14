@@ -11,15 +11,18 @@ bash native/scripts/build-preview-app.sh
 python3 native/scripts/test-runtime-ipc.py native/.build/preview/LazyMount.app/Contents/MacOS/lazymount-runtime
 ```
 
-The build produces a host bundle under `native/.build/preview`. It reads `LAZYMOUNT_SIGN_IDENTITY` or the per-user fingerprint in `~/.config/lazymount/signing-identity`. A missing pin defaults to ad hoc signing. A configured but invalid identity fails the build. Signed local ZIPs stay in `native/.build/dist/local`. Never upload them.
+[Version and build number](scripts/version.sh) are shared by packaging and CI. The script name, output folder and bundle identifier retain their original names for upgrade compatibility. The build produces a host bundle under `native/.build/preview`. It reads `LAZYMOUNT_SIGN_IDENTITY` or the per-user fingerprint in `~/.config/lazymount/signing-identity`. A missing pin defaults to ad hoc signing. A configured but invalid identity fails the build. Signed local ZIPs stay in `native/.build/dist/local`. Never upload them.
 
 For distribution, prefer the two native runner artifacts from one successful workflow on the tagged tree. The arm64 job supplies corresponding SMB sources. Verify both ZIP sidecars before generating a combined checksum file in an empty staging directory. For local reproduction, build both architectures explicitly. Only distribute the two ad hoc ZIPs, the matching SMB sources and SHA256SUMS from the top level of the distribution directory. Use a clean checkout. Cross-compilation alone does not establish hardware acceptance.
 
 ```bash
 LAZYMOUNT_SIGN_IDENTITY=- bash native/scripts/build-preview-app.sh --arch arm64
 LAZYMOUNT_SIGN_IDENTITY=- bash native/scripts/build-preview-app.sh --arch x86_64
+# The source packager reads the default SwiftPM checkout.
+swift package --package-path native resolve
 bash native/scripts/package-sources.sh
-(cd native/.build/dist && shasum -a 256 *.zip *.tar.gz > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+source native/scripts/version.sh
+(cd native/.build/dist && shasum -a 256 "LazyMount-$LAZYMOUNT_VERSION-"{arm64.zip,x86_64.zip,SMB-sources.tar.gz} > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
 ```
 
 ## Observation only
@@ -57,6 +60,6 @@ python3 native/scripts/test-rclone-status.py
 python3 native/scripts/test-rclone-replay.py
 ```
 
-Use a fresh compiler output directory and clean build for complete extraction. Preview 1 requires the complete nine-language matrix. The release check compares compiler keys, substitutions, declared localizations and packaged tables. Independent language review remains open. The Rclone tests require a compatible local binary. Use `python3 native/scripts/test-samba-apfs.py --interruptions` only with disposable Docker storage. Real mount diagnostics can create files and cause load. Reserve those for authorized, backed-up test volumes.
+Use a fresh compiler output directory and clean build for complete extraction. LazyMount 4 requires the complete nine-language matrix. The release check compares compiler keys, substitutions, declared localizations and packaged tables. Independent language review remains open. The Rclone tests require a compatible local binary. Use `python3 native/scripts/test-samba-apfs.py --interruptions` only with disposable Docker storage. Real mount diagnostics can create files and cause load. Reserve those for authorized, backed-up test volumes.
 
 [Evidence and outstanding gates](../docs/engineering/native-release-checkpoint.md) · [Contributor checklist](../CONTRIBUTING.md)

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Build the local candidate app and its runtime tools.
+# Build the macOS app and its runtime tools.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/version.sh
 ARCH="$(uname -m)"
 # Keep a per-user signing pin outside the checkout. Missing keys must
 # fail the build instead of silently changing the worker's Keychain ACL.
@@ -98,7 +99,7 @@ done
 ASSETS="$APP/Contents/Resources"
 render_svg Resources/MenuTemplate.svg 20 "$ASSETS/MenuTemplate.png"
 render_svg Resources/MenuTemplate.svg 40 "$ASSETS/MenuTemplate@2x.png"
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -109,8 +110,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>LazyMount</string>
 <key>CFBundleDisplayName</key><string>LazyMount</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>4.0.0</string>
-<key>CFBundleVersion</key><string>18</string>
+<key>CFBundleShortVersionString</key><string>$LAZYMOUNT_VERSION</string>
+<key>CFBundleVersion</key><string>$LAZYMOUNT_BUILD</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
@@ -127,12 +128,12 @@ sign_code "$APP"
 DIST="$PWD/.build/dist"
 [[ "$identity" == - ]] || DIST="$DIST/local"
 mkdir -p "$DIST"
-PACKAGE="$DIST/LazyMount-4.0.0-preview.1-$ARCH.zip"
+PACKAGE="$DIST/LazyMount-$LAZYMOUNT_VERSION-$ARCH.zip"
 stage="$(mktemp -d "$DIST/package.XXXXXXXX")"
 /usr/bin/ditto -c -k --norsrc --keepParent "$APP" "$stage/app.zip"
 mv "$stage/app.zip" "$PACKAGE"
 rmdir "$stage"
 /usr/bin/shasum -a 256 "$PACKAGE" | awk '{print $1 "  " path}' path="$(basename "$PACKAGE")" > "$PACKAGE.sha256"
 printf 'Local package: %s\n' "$PACKAGE"
-printf 'Local preview: %s\n' "$APP"
+printf 'Local app: %s\n' "$APP"
 printf 'Open manually: open "%s"\n' "$APP"
