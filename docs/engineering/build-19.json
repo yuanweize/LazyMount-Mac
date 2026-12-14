@@ -1,0 +1,92 @@
+{
+  "version": "4.0.0",
+  "build": 19,
+  "bundleVersion": "4.0.0",
+  "tag": "v4.0.0",
+  "commit": "26b9cc057034738cd8c7465a32d55c54c034a3cb",
+  "signature": "ad hoc",
+  "notarized": false,
+  "ci": "https://github.com/yuanweize/LazyMount-Mac/actions/runs/49331518596",
+  "runners": {
+    "native (macos-26, arm64)": {
+      "job": 151801696452,
+      "appleSwift": "6.3.3",
+      "swiftPassed": 74,
+      "swiftSkipped": 8,
+      "swiftFailed": 0,
+      "pythonPassed": 11,
+      "packagedIPCAndRestart": true,
+      "isolatedRcloneStatusAndReplay": "passed"
+    },
+    "native (macos-26-intel, x86_64)": {
+      "job": 151801696930,
+      "appleSwift": "6.3.3",
+      "swiftPassed": 74,
+      "swiftSkipped": 8,
+      "swiftFailed": 0,
+      "pythonPassed": 11,
+      "packagedIPCAndRestart": true,
+      "isolatedRcloneStatusAndReplay": "not run"
+    }
+  },
+  "manualDisposableAPFS": "not run",
+  "catalog": {
+    "catalogEntries": 358,
+    "invariantEntries": 14,
+    "sourceAudit": "swiftCompiler",
+    "translatedEntries": {
+      "cs": 344,
+      "de": 344,
+      "es": 344,
+      "fr": 344,
+      "ja": 344,
+      "ko": 344,
+      "zh-Hans": 344,
+      "zh-Hant": 344
+    },
+    "unreferencedCatalogEntries": 0,
+    "untrackedStaticSwiftUILiterals": 0
+  },
+  "archiveVerification": {
+    "checkedMachOFilesPerArchitecture": 6,
+    "codesignDeepStrict": true,
+    "licenseFilesMatch": true,
+    "verifiedPinnedSMBSourceEntries": 225,
+    "arm64ExtractedIPC": {
+      "ipcRoundTrip": true,
+      "statusTracksRevision": true,
+      "observeOnlyMutationRejected": true,
+      "staleRevisionRejected": true,
+      "cleanStateDirectoryCreated": true,
+      "credentialCheckOnTestStateRejected": true,
+      "imageCreationInObserveRejected": true,
+      "migrationOnTestStateRejected": true,
+      "explicitObserveOverridesActivation": true,
+      "persistedPause": true,
+      "journalRestart": true,
+      "twoNormalExits": true
+    }
+  },
+  "release": "https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0",
+  "publishedUTC": "2026-12-14T16:23:45Z",
+  "prerelease": false,
+  "anonymousDownloadVerified": true,
+  "assets": {
+    "LazyMount-4.0.0-arm64.zip": {
+      "bytes": 6240989,
+      "sha256": "953ded4f74d93fec8a9f4cd12a664fed8a95d002b7020cefb1d762b2b0b1296b"
+    },
+    "LazyMount-4.0.0-SMB-sources.tar.gz": {
+      "bytes": 353997,
+      "sha256": "b136dbc7d06cd7b660685aff7810e88711a52bf35fc0c667f0a6b53e1ef8be35"
+    },
+    "LazyMount-4.0.0-x86_64.zip": {
+      "bytes": 6704771,
+      "sha256": "eb4d7115d51be051f89e30356724e432648ad39818fcb450f3d19c7a81be304d"
+    },
+    "SHA256SUMS": {
+      "bytes": 286,
+      "sha256": "5d1b27d87ea4747fef7709d3c575f7e25276e803f51709fac99ec693778a33b9"
+    }
+  }
+}

@@ -2,7 +2,19 @@
 
 ## 4.0.0 · Build 19
 
-The release keeps the Swift sources, service identity and storage policy of Build 18. Packaging now reads [one version file](../../native/scripts/version.sh). The native workflow checks the tag and bundle, then selects versioned files explicitly. Keep the two architectures and corresponding sources together from one tag run. The signed local installation stays separate.
+[Release](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0) · [Notes](../releases/4.0.0.md) · [Build manifest](build-19.json) · [SHA256SUMS](https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.0.0/SHA256SUMS) · [Tag CI](https://github.com/yuanweize/LazyMount-Mac/actions/runs/49331518596)
+
+Published 2026-12-14 as GitHub Latest. The public Latest URL resolved to v4.0.0. Preview 1 remains a prerelease. Use the build number to distinguish the two apps. Both report bundle short version 4.0.0.
+
+| Stage | Evidence |
+| --- | --- |
+| Source | [90311ce](https://github.com/yuanweize/LazyMount-Mac/commit/90311ce) passed [branch CI](https://github.com/yuanweize/LazyMount-Mac/actions/runs/49329629981). Tag [26b9cc0](https://github.com/yuanweize/LazyMount-Mac/tree/v4.0.0) adds documentation, community files and screenshots. The Swift sources and resources match Build 18. The [version file](../../native/scripts/version.sh) drives bundle and archive versions. The workflow checks the tag and bundle and selects exact filenames. |
+| Apple Swift 6.3.3 | Both native macOS 26 runners passed 74 Swift and 11 Python tests each. Eight environment-dependent Swift tests skipped per runner. Both passed packaged IPC and journal restart. Apple silicon also passed isolated Rclone status and interrupted write replay. The manual disposable APFS job was skipped. |
+| Package | Both ZIPs and the arm64 SMB source archive came from the same tag run. Compared ZIP sidecars, verified six Mach-O files per architecture and strict deep ad hoc signatures, checked licenses and nine language tables, matched 225 SMB source entries to the pinned trees and ran the extracted arm64 service against temporary state. |
+| Publication | Downloaded all four assets anonymously. Every byte matched the staged files. The downloaded SHA256SUMS verified both archives and the SMB sources. Checked the public repository, both rendered READMEs, anchor targets and all nine image files. The SwiftUI captures use a private 2× rendering fixture with fictional connections. |
+| Existing installation | Build 17 retained its fixed signature. Configuration, signing pin and runtime digests matched baseline. The original runtime remained the single owner with the same three lock files. No installer or migration was run. |
+
+Public packages have no Developer ID signature or Apple notarization. The macOS 13 deployment target is distinct from the systems used in CI. See [remaining verification](#remaining-gates) for the hardware and lifecycle coverage. The earlier footprint samples below describe Build 17 only.
 
 ## 4.0 Preview 1 · Build 18
 

@@ -1,5 +1,7 @@
 # LazyMount Native Runtime
 
+[Install and upgrade](../index.md) · [Compatibility](#configuration-and-support) · [Decisions and history](native-implementation-handoff.md) · [Release evidence](native-release-checkpoint.md)
+
 ## Architecture
 
 ```mermaid
