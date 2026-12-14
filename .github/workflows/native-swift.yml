@@ -2,6 +2,7 @@ name: Native Swift
 on:
   push:
     branches: [main, 'release/**']
+    tags: ['**']
     paths: ['native/**', 'tests/**', 'LICENSE', '.github/workflows/native-swift.yml']
   pull_request:
     paths: ['native/**', 'tests/**', 'LICENSE', '.github/workflows/native-swift.yml']
