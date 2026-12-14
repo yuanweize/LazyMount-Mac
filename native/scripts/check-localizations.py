@@ -11,7 +11,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / 'Resources/Localizable.xcstrings'
 TARGETS = ('zh-Hans', 'zh-Hant', 'cs', 'de', 'fr', 'es', 'ja', 'ko')
-CANDIDATE = ('en', 'zh-Hans', 'zh-Hant')
+LANGUAGES = ('en', *TARGETS)
 SLOTS = re.compile(r'%(?:([1-9]\d*)\$)?(?:[-+#0 ]*\d*(?:\.\d+)?)?(hh|ll|[hlLztj])?([@diouxXfFeEgGcsap%])')
 SWIFT_LITERAL = re.compile(
     r'\b(?:Text|Button|Label|Toggle|Picker|TextField|SecureField|Section|LabeledContent|ProgressView|'
@@ -73,6 +73,9 @@ def bundle_table(path):
 
 def verify_bundle(bundle, requested, entries):
     resources = bundle / 'Contents/Resources'
+    info = bundle_table(bundle / 'Contents/Info.plist')
+    if set(info.get('CFBundleLocalizations', [])) != set(requested):
+        raise ValueError('Bundle metadata does not declare the expected languages.')
     actual = {resource.stem for resource in resources.glob('*.lproj')}
     if actual != set(requested):
         raise ValueError(f'Packaged languages differ: {sorted(actual)}')
@@ -113,7 +116,7 @@ def verify(args):
                     raise ValueError(f'{locale}: placeholder mismatch for {key}')
             if locale in coverage and units and all(unit['state'] == 'translated' and unit['value'].strip() for unit in units):
                 coverage[locale].add(key)
-    requested = ('en', *TARGETS) if args.release else CANDIDATE
+    requested = LANGUAGES
     if args.compiler_strings:
         source_keys = compiler_keys(args.compiler_strings)
     else:

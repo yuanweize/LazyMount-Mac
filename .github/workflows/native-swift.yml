@@ -46,14 +46,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/strings"
           swift build --package-path native -Xswiftc -emit-localized-strings \
             -Xswiftc -emit-localized-strings-path -Xswiftc "$RUNNER_TEMP/strings"
-          native/scripts/build-preview-app.sh
-          python3 native/scripts/check-localizations.py --compiler-strings "$RUNNER_TEMP/strings" --bundle native/.build/preview/LazyMount.app
+          LAZYMOUNT_SIGN_IDENTITY=- native/scripts/build-preview-app.sh
+          if [[ "$(uname -m)" == arm64 ]]; then native/scripts/package-sources.sh; fi
+          python3 native/scripts/check-localizations.py --release --compiler-strings "$RUNNER_TEMP/strings" --bundle native/.build/preview/LazyMount.app
           cd native/.build/dist
           shasum -a 256 -c "LazyMount-4.0.0-preview.1-$(uname -m).zip.sha256"
       # The packaging script already builds release with the intended SDK flags.
       # Exercise that same build instead of compiling release a second time.
       - name: Headless IPC, journal and restart
-        run: python3 native/scripts/test-runtime-ipc.py native/.build/release/lazymount-runtime
+        run: python3 native/scripts/test-runtime-ipc.py native/.build/preview/LazyMount.app/Contents/MacOS/lazymount-runtime
       - uses: actions/upload-artifact@v4
         with:
           name: lazymount-${{ matrix.arch }}

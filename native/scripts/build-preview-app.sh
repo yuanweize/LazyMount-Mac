@@ -82,7 +82,7 @@ https://github.com/sahlberg/libsmb2/tree/aedafb2c8742c83188e27841e270fdaad6035d4
 See the accompanying license texts and the individual source file headers.
 NOTICE
 cp Resources/MenuTemplate.svg "$APP/Contents/Resources/"
-/usr/bin/xcrun xcstringstool compile --language en --language zh-Hans --language zh-Hant \
+/usr/bin/xcrun xcstringstool compile --language en --language zh-Hans --language zh-Hant --language cs --language de --language fr --language es --language ja --language ko \
     --output-directory "$APP/Contents/Resources" Resources/Localizable.xcstrings
 # Use Apple's SVG decoder. Some ImageMagick builds drop gradient-filled paths.
 ICONSET="$PWD/.build/$output/LazyMount.iconset"
@@ -103,14 +103,14 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
-<key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string><string>zh-Hant</string></array>
+<key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string><string>zh-Hant</string><string>cs</string><string>de</string><string>fr</string><string>es</string><string>ja</string><string>ko</string></array>
 <key>CFBundleExecutable</key><string>lazymount-menu</string>
 <key>CFBundleIdentifier</key><string>org.lazymount.native.preview</string>
 <key>CFBundleName</key><string>LazyMount</string>
 <key>CFBundleDisplayName</key><string>LazyMount</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>4.0.0</string>
-<key>CFBundleVersion</key><string>17</string>
+<key>CFBundleVersion</key><string>18</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
