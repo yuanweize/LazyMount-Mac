@@ -1,68 +1,78 @@
-<p align="center"><img src="docs/images/icon.png" width="100" alt=""></p>
+<p align="center"><img src="docs/images/icon.png" width="104" alt=""></p>
 <h1 align="center">LazyMount</h1>
-<p align="center"><strong>Mount in dependency order. Check pending writes before you disconnect.</strong><br>
+<p align="center"><strong>Your NAS first. Your disk image next. Your uploads checked before you disconnect.</strong><br>
 A native macOS menu bar app for SMB shares, APFS disk images and Rclone drives.</p>
+
 <p align="center">
-  <a href="https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0-preview.1"><img alt="4.0 Preview 1" src="https://img.shields.io/badge/4.0-Preview%201-147D79"></a>
-  <a href="https://github.com/yuanweize/LazyMount-Mac/actions/workflows/native-swift.yml"><img alt="Native Swift CI" src="https://github.com/yuanweize/LazyMount-Mac/actions/workflows/native-swift.yml/badge.svg?branch=main"></a>
-  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-44576B"></a>
+  <a href="https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0"><img src="https://img.shields.io/badge/macOS_13%2B-v4.0.0-117D78?logo=apple" alt="LazyMount 4.0.0 for macOS 13 and later"></a>
+  <a href="https://github.com/yuanweize/LazyMount-Mac/actions/workflows/native-swift.yml"><img src="https://github.com/yuanweize/LazyMount-Mac/actions/workflows/native-swift.yml/badge.svg?branch=main" alt="Native Swift CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-48648C" alt="MIT license"></a>
 </p>
-<p align="center"><a href="README_CN.md">简体中文</a> · <a href="https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0-preview.1">Download</a> · <a href="docs/index.md">User guide</a> · <a href="docs/engineering/native-runtime.md">Architecture</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
+<p align="center">
+  <strong>Download 4.0.0</strong>　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.0.0/LazyMount-4.0.0-arm64.zip"><strong>Apple silicon</strong></a>　·　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.0.0/LazyMount-4.0.0-x86_64.zip"><strong>Intel</strong></a>　·　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.0.0/SHA256SUMS">SHA256SUMS</a>
+</p>
+<p align="center"><a href="README_CN.md">简体中文</a> · <a href="#get-started">Install</a> · <a href="docs/index.md#migrate-or-upgrade">Upgrade</a> · <a href="docs/index.md">Guide</a> · <a href="docs/engineering/native-runtime.md">Architecture</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/manager-dark.png">
-  <img src="docs/images/manager-light.png" alt="All three drives passed their read checks. Team Cloud still has an amber question mark for its unknown write queue." width="100%">
+  <img src="docs/images/manager-light.png" width="100%" alt="Storage Manager shows capacity and verified reads for three volumes. Team Cloud has an amber warning for its unknown write queue.">
 </picture>
+<p align="center"><sub>Storage Manager with example connections　·　<a href="docs/images/manager-light.png">Light</a>　·　<a href="docs/images/manager-dark.png">Dark</a></sub></p>
 
-## When one drive lives on another
+## When a folder comes back before the NAS
 
-Your media library sits inside an APFS disk image on a NAS. After your Mac wakes up, the old mount folder may still exist while the NAS is unreachable. Opening the image by path alone could target the wrong storage.
+You open your Mac after a train ride. The folder where you mounted your studio NAS is still there. Is it the same share? Can you open the photo library inside its disk image?
 
-LazyMount verifies **Project Share** before attaching **Media Archive**. When you disconnect, it checks the reverse order and keeps the share attached while the image depends on it. A separate drive like **Team Cloud** can recover independently.
+A login item can reopen a share. LazyMount remembers **which volume depends on which**, checks what actually mounted and reacts when the network or disks change.
 
-| <img src="docs/images/quick-dark.png" width="345" alt="Menu panel with a nested volume and its parent"> | <img src="docs/images/topology-dark.png" width="610" alt="Topology connects Project Share to Media Archive, with Team Cloud on its own branch"> |
-| --- | --- |
-| **At your desk** · Check a read, open Finder or inspect available actions. | **Before maintenance** · Follow the arrow from the backing share to the image. Close files and disconnect the image first. |
+<img align="right" width="342" src="docs/images/quick-dark.png" alt="Menu bar panel with Media Archive nested under Project Share and Team Cloud on its own row">
 
-These are real SwiftUI views captured with fictional connections. [Light](docs/images/manager-light.png) · [Dark](docs/images/manager-dark.png)
+### A glance before you open Finder
 
-### What gets checked
+**Project Share** comes first. LazyMount checks the SMB source, filesystem identity and read access. A temporary connection failure gets a limited number of retries.
 
-| When you… | LazyMount checks… |
-| --- | --- |
-| Return to the office | SMB source and filesystem identity, then read access. NetFS uses scoped Keychain credentials. Verify background access separately. |
-| Open a sparsebundle | The backing path, physical store and APFS UUID. Writable images need exclusive access on verified local APFS or configured native SMB storage. |
-| Finish a cloud upload | Rclone process and VFS identity, queued writes, active uploads and errors. **Readable · Queue unknown** means keep the cache intact and investigate in Transfers. Verify important files at the remote. |
-| Lose a connection | Network and disk events trigger checks. Temporary transport failures get bounded retries. Identity mismatches, busy volumes and unresolved writes block unsafe actions. |
+**Media Archive** waits for its share. LazyMount checks the backing path, physical store and APFS volume UUID before making the image available.
 
-## Try 4.0 Preview 1
+**Team Cloud** can recover independently. A green read check can coexist with an unknown upload queue. Open **Transfers** to see what is still waiting.
 
-[Apple silicon · arm64](https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.0.0-preview.1/LazyMount-4.0.0-preview.1-arm64.zip)　·　[Intel · x86_64](https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.0.0-preview.1/LazyMount-4.0.0-preview.1-x86_64.zip)　·　[SHA256SUMS](https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.0.0-preview.1/SHA256SUMS)
+<br clear="right">
 
-**Build 18 is an ad hoc signed developer preview without Developer ID or notarization.** macOS may block launch. Keep Gatekeeper enabled and use a [trusted local build](native/README.md) if needed. **Already running LazyMount?** Keep your signed app and follow the [upgrade guide](docs/index.md#migrate-or-upgrade). Never install a public ZIP over an active service.
+### Follow the arrow to connect. Reverse it to disconnect.
 
-1. On a fresh account, download one ZIP and compare `shasum -a 256 LazyMount-*.zip` with the matching entry in SHA256SUMS. Unpack the app into `~/Applications`.
-2. Open **Storage Manager → Settings → General → Set Up Storage**. Enable the background service, approve it in Login Items if asked and start in observation mode.
-3. Add a share and check its identity before adding a dependent image. Confirm there is no other storage manager controlling these volumes. Native management starts paused. Review connections before resuming automation.
+<p align="center"><a href="docs/images/topology-dark.png"><img width="780" src="docs/images/topology-dark.png" alt="Topology shows Project Share backing Media Archive, with an independent Team Cloud drive"></a></p>
 
-**Compatibility** · macOS 13 deployment target. DiskImages2 and filesystem support vary by system. Rclone needs a separate executable, a configured remote and any driver required by your mount mode. Writable APFS images on Rclone are blocked. Hosted Intel CI covers build and isolated tests. Intel desktop and storage acceptance is pending.
+Before shutting down the NAS, pause automation and close the library. Disconnect **Media Archive** first. LazyMount blocks removal of **Project Share** while a dependent volume remains attached. The cloud drive can stay online.
 
-**Languages** · English, 简体中文, 繁體中文, Čeština, Deutsch, Español, Français, 日本語, 한국어. [Help review translations](CONTRIBUTING.md).
+| Storage | What LazyMount checks | What you control |
+| --- | --- | --- |
+| **SMB** · NetFS | Share identity, read access and scoped Keychain credentials | Verify background access separately from Finder. |
+| **APFS** · DiskImages2 | Image location, backing filesystem, volume identity and available space | Use verified local APFS or a configured native SMB share. Give writable images one writer. |
+| **Rclone** · external | Process and VFS identity, queued writes, uploads and errors | Keep the original cache. Verify important files directly at the remote. |
 
-## A small service behind the menu
+> **Readable · Queue unknown** means files can be opened while pending writes remain unconfirmed. LazyMount withholds the disconnect action. Leave the cache intact and check [Transfers and recovery](docs/index.md#faq).
 
-SwiftUI and the CLI talk to one per-user Swift runtime over a local socket. It records intent in a journal and delegates blocking filesystem calls to workers. Quitting the menu leaves the service running. After an interruption, the runtime checks the actual mount before resolving an operation.
+## Get started
 
-| Installed Build 17 · Apple silicon | Observed range across three 90–180 second windows |
-| --- | --- |
-| Runtime physical footprint | 5.14–5.22 MiB |
-| Runtime CPU, one core | 0.0007–0.0011% |
-| Local status request, p95 per window | 0.699–6.392 ms |
+**Already running LazyMount?** Keep your signing identity and existing service. [Follow the upgrade guide](docs/index.md#migrate-or-upgrade) before replacing anything. Never install a public ZIP over an Active installation.
 
-These [short status-polling samples](docs/engineering/build-17.json) exclude the GUI, workers and Rclone from runtime cost. They describe one earlier installation. [Build 18 verification and remaining tests](docs/engineering/native-release-checkpoint.md) are tracked separately.
+1. **Choose your Mac.** Download the [4.0.0 ZIP and checksums](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0). Run `shasum -a 256 LazyMount-4.0.0-*.zip` and compare the full digest for your filename.
+2. **Start in Observe mode.** On a fresh account, unpack into `~/Applications`. Open **Storage Manager → Settings → General → Set Up Storage**. Enable the background service and approve it in Login Items if prompted.
+3. **Add one connection.** Verify the share before adding an image. Confirm you have a backup and no competing manager. Native management starts paused so you can review each connection before resuming automation.
 
-## Explore the project
+**macOS 13 deployment target** · Both ZIPs are ad hoc signed without Developer ID or Apple notarization. Gatekeeper may block launch. Keep it enabled and use a [trusted local build](native/README.md) if needed. DiskImages2 and driver support vary by Mac. Rclone requires a separate executable and configured remote. Check [compatibility](docs/engineering/native-runtime.md#configuration-and-support) for filesystem and Intel coverage.
 
-- **Using LazyMount** · [Setup and removal](docs/index.md) · [Troubleshooting](docs/index.md#faq) · [Compatibility](docs/engineering/native-runtime.md#configuration-and-support)
-- **Developing** · [Build and test](native/README.md) · [Architecture and decisions](docs/engineering/native-runtime.md) · [Engineering history](docs/engineering/native-implementation-handoff.md) · [Contribute](CONTRIBUTING.md)
-- **Releases** · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [MIT](LICENSE) · [Third-party licenses and sources](THIRD_PARTY.md)
+**Nine languages** · English, 简体中文, 繁體中文, Čeština, Deutsch, Español, Français, 日本語, 한국어
+
+## One Swift service behind the menu
+
+Quit the menu and your mounts stay managed. SwiftUI and `lazymountctl` share one per-user service over a local socket. It records operations before starting them, hands blocking work to short-lived workers and checks the actual volume after an interruption. Unrelated drives can keep working while an uncertain operation waits for review.
+
+**5.14–5.22 MiB** of runtime physical memory during three short status-polling samples on one Apple silicon Mac. These [Build 17 measurements](docs/engineering/native-release-checkpoint.md#installed-baseline--build-17--2026-12-13) exclude the UI, workers and Rclone. They describe the background service under light use.
+
+[Architecture diagram and decisions](docs/engineering/native-runtime.md#architecture) · [Build from source](native/README.md) · [Engineering history](docs/engineering/native-implementation-handoff.md) · [Release verification](docs/engineering/native-release-checkpoint.md)
+
+## Help improve LazyMount
+
+Found a setup that needs a closer look? [Open an issue](https://github.com/yuanweize/LazyMount-Mac/issues/new/choose) with the macOS version, CPU and a fictional example of the mount order. A [translation review](CONTRIBUTING.md#review-a-translation) or a clearer setup step is welcome too. Please keep credentials, personal paths and real storage screenshots private.
+
+[User guide](docs/index.md) · [FAQ](docs/index.md#faq) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT](LICENSE) · [Third-party licenses and sources](THIRD_PARTY.md)

@@ -1,10 +1,10 @@
-# Using LazyMount 4.0 Preview 1
+# Using LazyMount 4.0.0
 
-[English overview](../README.md) · [中文说明](../README_CN.md) · [Build guide](../native/README.md) · [Compatibility and recovery](engineering/native-runtime.md)
+[English overview](../README.md) · [简体中文](guide.zh-CN.md) · [Build guide](../native/README.md) · [Compatibility and recovery](engineering/native-runtime.md)
 
 ## Choose an installation path
 
-Preview 1 is **Build 18** (bundle 4.0.0). The public ZIPs target macOS 13 or later. Test the required disk image and filesystem features on disposable storage first. Use a separate account or machine for evaluation. A release checksum cannot establish publisher identity.
+[LazyMount 4.0.0](releases/4.0.0.md) ships as **Build 19**. The public ZIPs target macOS 13 or later. Test the required disk image and filesystem features on disposable storage first. Use a separate account or machine for evaluation. A release checksum cannot establish publisher identity.
 
 | Starting point | Next step |
 | --- | --- |
@@ -15,10 +15,19 @@ Preview 1 is **Build 18** (bundle 4.0.0). The public ZIPs target macOS 13 or lat
 
 ## First launch
 
-1. Download your architecture's ZIP and SHA256SUMS from the [same release](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0-preview.1). Run `shasum -a 256 LazyMount-*.zip` and compare the entire digest with the line for that filename. This checks file integrity. The archives have ad hoc signatures without a verified publisher identity. Keep Gatekeeper enabled. If macOS blocks launch, use a trusted local build.
+1. Download your architecture's ZIP and SHA256SUMS from the [same release](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0). Run `shasum -a 256 LazyMount-*.zip` and compare the entire digest with the line for that filename. This checks file integrity. Both archives use ad hoc signing without Developer ID or Apple notarization. Keep Gatekeeper enabled. If macOS blocks launch, use a trusted local build.
 2. On a clean account, unpack once into `~/Applications`. Keep the app there. Open it and choose **Storage Manager → Settings → General → Set Up Storage**. If an older installation appears, follow the migration section below.
 3. Choose **Enable Background Service** and grant Login Items approval if prompted. Wait for the service to report its state. The bundled service uses macOS Service Management. Never register the separate developer LaunchAgent alongside it.
 4. Review the paths and identity of each connection. During observation the service can inspect storage without taking management control. Only on a fresh machine with no competing writer, choose **Enable Native Storage Management**. The first activation starts paused. Enable the connections you want, then resume automatic mounting.
+
+## Read the status
+
+| Signal | What to do |
+| --- | --- |
+| Mounted | Verify the expected source and read status before opening the volume. |
+| Read verified | Use Finder. Check Transfers separately for cloud writes. |
+| Readable · Queue unknown | Leave the mount and cache in place. Check the Rclone process and VFS in Transfers. |
+| Busy or blocked | Close clients, check the dependency tree and wait for in-flight work. Investigate identity errors before retrying. |
 
 ## Connect and inspect
 
@@ -31,7 +40,9 @@ Preview 1 is **Build 18** (bundle 4.0.0). The public ZIPs target macOS 13 or lat
 
 **Shell versions and early observers.** Inspect the old installation offline through Set Up Storage. Keep original files, credentials, launch jobs and cache for rollback. Imported profiles start disabled. Resolve unverified IDs separately. The [migration procedure](engineering/native-runtime.md#migration-and-rollback) requires exclusive ownership and a maintenance window. Importing settings cannot retire a running writer.
 
-**Already Active.** Do not rerun migration. Preserve the existing signing identity. For the dedicated LaunchAgent, follow the [signed upgrade](../native/README.md#upgrade-an-active-dedicated-agent). For a bundled service, schedule maintenance before changing the app. Preview 1 has no automated signed updater. Retain the previous bundle and verify identity, permissions and queue after replacement.
+**From Preview 1.** Check the build number. The bundle version reads 4.0.0 in both releases. Build 18 and Build 19 share the Swift implementation and bundle identifier. Keep any working signed installation in place. A public package cannot carry your existing signing identity.
+
+**Already Active.** Do not rerun migration. Preserve the existing signing identity. For the dedicated LaunchAgent, follow the [signed upgrade](../native/README.md#upgrade-an-active-dedicated-agent). For a bundled service, schedule maintenance before changing the app. LazyMount 4.0.0 has no automatic updater. Retain the previous bundle and verify identity, permissions and queue after replacement.
 
 ## Stop or remove
 

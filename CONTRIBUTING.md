@@ -1,5 +1,11 @@
 # Contributing to LazyMount
 
+[Report a bug or propose a feature](https://github.com/yuanweize/LazyMount-Mac/issues/new/choose) · [Review a translation](#review-a-translation) · [Report a security issue privately](SECURITY.md)
+
+Documentation corrections and examples are welcome. Link the affected section and check both [English](README.md) and [Chinese](README_CN.md) instructions for shared steps. For a storage behavior change, include a minimal fictional topology and the exact point at which you expect the operation to stop.
+
+## Develop a change
+
 Start with the [native guide](native/README.md) and [runtime decisions](docs/engineering/native-runtime.md). Swift is the supported application and runtime. Python and Bash are limited to packaging, maintenance, migration and tests.
 
 1. Reproduce the issue with synthetic paths, accounts and a disposable backend. State the expected operation and what must remain unchanged.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.0.0 · Build 19 · 2026-12-14
+
+[Release notes](docs/releases/4.0.0.md) · [Downloads](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0) · [Upgrade guide](docs/index.md#migrate-or-upgrade)
+
+- The native Swift release manages SMB, APFS and Rclone from the menu bar, with a dependency map, write-back status and recovery after interrupted work.
+- Keep the application code and service identity from Build 18. Use a shared version for the app and corresponding SMB sources. Verify the tag and bundle in CI and publish architecture-specific archives.
+- Add English and Chinese setup guides, localized interface captures and an explicit upgrade path for existing signed installations.
+
 ## 4.0.0-preview.1 · Build 18 · 2026-12-14
 
 - Ship a Swift menu app, background runtime, CLI and isolated I/O worker. Retire the shell writer and old installers. Retain offline import, historical fixtures and migration checks.
