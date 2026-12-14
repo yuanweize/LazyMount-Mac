@@ -13,7 +13,7 @@ python3 native/scripts/test-runtime-ipc.py native/.build/preview/LazyMount.app/C
 
 The build produces a host bundle under `native/.build/preview`. It reads `LAZYMOUNT_SIGN_IDENTITY` or the per-user fingerprint in `~/.config/lazymount/signing-identity`. A missing pin defaults to ad hoc signing. A configured but invalid identity fails the build. Signed local ZIPs stay in `native/.build/dist/local`. Never upload them.
 
-For the public preview, build both architectures explicitly. Only distribute the two ad hoc ZIPs, the matching SMB sources and SHA256SUMS from the top level of the distribution directory. Use a clean checkout. Cross-compilation alone does not establish hardware acceptance.
+For distribution, prefer the two native runner artifacts from one successful workflow on the tagged tree. The arm64 job supplies corresponding SMB sources. Verify both ZIP sidecars before generating a combined checksum file in an empty staging directory. For local reproduction, build both architectures explicitly. Only distribute the two ad hoc ZIPs, the matching SMB sources and SHA256SUMS from the top level of the distribution directory. Use a clean checkout. Cross-compilation alone does not establish hardware acceptance.
 
 ```bash
 LAZYMOUNT_SIGN_IDENTITY=- bash native/scripts/build-preview-app.sh --arch arm64
@@ -52,11 +52,11 @@ The installer checks existing designated requirements, the job definition and pe
 ```bash
 strings_dir="$(mktemp -d)"
 swift build --package-path native -Xswiftc -emit-localized-strings -Xswiftc -emit-localized-strings-path -Xswiftc "$strings_dir"
-python3 native/scripts/check-localizations.py --compiler-strings "$strings_dir" --bundle native/.build/preview/LazyMount.app
+python3 native/scripts/check-localizations.py --release --compiler-strings "$strings_dir" --bundle native/.build/preview/LazyMount.app
 python3 native/scripts/test-rclone-status.py
 python3 native/scripts/test-rclone-replay.py
 ```
 
-Use a fresh compiler output directory and clean build for complete extraction. Append `--release` to the catalog check to require the full language matrix for stable distribution. The preview checks English and both Chinese variants. The Rclone tests require a compatible local binary. Use `python3 native/scripts/test-samba-apfs.py --interruptions` only with disposable Docker storage. Real mount diagnostics can create files and cause load. Reserve those for authorized, backed-up test volumes.
+Use a fresh compiler output directory and clean build for complete extraction. Preview 1 requires the complete nine-language matrix. The release check compares compiler keys, substitutions, declared localizations and packaged tables. Independent language review remains open. The Rclone tests require a compatible local binary. Use `python3 native/scripts/test-samba-apfs.py --interruptions` only with disposable Docker storage. Real mount diagnostics can create files and cause load. Reserve those for authorized, backed-up test volumes.
 
 [Evidence and outstanding gates](../docs/engineering/native-release-checkpoint.md) · [Contributor checklist](../CONTRIBUTING.md)

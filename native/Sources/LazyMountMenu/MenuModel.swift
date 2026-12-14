@@ -65,6 +65,10 @@ struct VolumeRow: Identifiable, Equatable {
     var permitted: Set<Mutation> = []
     func permits(_ requested: Mutation) -> Bool { enabled && !stale && mutation == nil && permitted.contains(requested) }
 
+    private var readableWithUnknownQueue: Bool {
+        health == .healthy && spec.backend == .rclone && snapshot?.observation.transfers == nil
+    }
+
     var status: LocalizedStringKey {
         if let mutation {
             switch mutation {
@@ -93,7 +97,7 @@ struct VolumeRow: Identifiable, Equatable {
             if o.probe == .failed { return "Read failed" }
         }
         if !enabled && health == .offline { return "Disabled" }
-        if health == .healthy && spec.backend == .rclone && snapshot?.observation.transfers == nil {
+        if readableWithUnknownQueue {
             return "Readable · Queue unknown"
         }
         switch health {
@@ -109,6 +113,7 @@ struct VolumeRow: Identifiable, Equatable {
     var tint: Color {
         if mutation != nil { return .blue }
         if !enabled { return .secondary }
+        if readableWithUnknownQueue { return .orange }
         switch health {
         case .healthy: return .green
         case .degraded: return .orange
@@ -121,6 +126,7 @@ struct VolumeRow: Identifiable, Equatable {
     var symbol: String {
         if mutation != nil { return "arrow.trianglehead.clockwise.rotate.90" }
         if !enabled { return "pause.circle" }
+        if readableWithUnknownQueue { return "questionmark.circle.fill" }
         switch health {
         case .healthy: return "checkmark.circle.fill"
         case .degraded: return "exclamationmark.circle"
