@@ -65,6 +65,7 @@ struct QuickControl: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 16)
+            .lineLimit(1).minimumScaleFactor(0.85)
             .frame(height: 28)
 
             ScrollView {
@@ -89,6 +90,7 @@ struct QuickControl: View {
                     Button(action: { setAutomatic(!automatic) }) {
                         Image(systemName: automatic ? "pause.circle" : "play.circle")
                     }
+                    .frame(width: 24, height: 24)
                     .help(automatic ? "Pause automatic mounting" : "Resume automatic mounting")
                     .accessibilityLabel(automatic ? "Pause automatic mounting" : "Resume automatic mounting")
                 }
@@ -99,6 +101,7 @@ struct QuickControl: View {
                 Button("Quit UI", action: quit)
             }
             .padding(.horizontal, 16)
+            .lineLimit(1).minimumScaleFactor(0.85)
             .frame(height: 50)
         }
         .frame(width: 374, height: 311)

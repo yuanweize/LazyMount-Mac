@@ -57,11 +57,26 @@ extension View {
         modifier(Surface(inset: inset, selected: selected))
     }
 
-    @ViewBuilder func floatingControls() -> some View {
-        if #available(macOS 26, *) {
-            self.glassEffect(.regular, in: Capsule())
+    func floatingControls() -> some View {
+        modifier(FloatingMaterial(shape: Capsule()))
+    }
+}
+
+struct FloatingMaterial<S: InsettableShape>: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorSchemeContrast) private var contrast
+    let shape: S
+
+    func body(content: Content) -> some View {
+        if solid || contrast == .increased {
+            content.background(Color(nsColor: .controlBackgroundColor), in: shape)
+                .overlay(shape.strokeBorder(.primary.opacity(contrast == .increased ? 0.55 : 0.18))
+                    .allowsHitTesting(false))
+        } else if #available(macOS 26, *) {
+            content.glassEffect(.regular, in: shape)
         } else {
-            self.background(.regularMaterial, in: Capsule())
+            content.background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(.primary.opacity(0.10)).allowsHitTesting(false))
         }
     }
 }

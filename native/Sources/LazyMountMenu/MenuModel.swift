@@ -63,7 +63,7 @@ struct VolumeRow: Identifiable, Equatable {
     /// Mutations the runtime safety gate would currently accept, evaluated by
     /// `MountCoordinator.checkSafety` over the same published snapshots.
     var permitted: Set<Mutation> = []
-    func permits(_ requested: Mutation) -> Bool { mutation == nil && permitted.contains(requested) }
+    func permits(_ requested: Mutation) -> Bool { enabled && !stale && mutation == nil && permitted.contains(requested) }
 
     var status: LocalizedStringKey {
         if let mutation {
@@ -303,7 +303,8 @@ final class MenuModel: ObservableObject {
     }
 
     func operate(_ id: MountID, _ mutation: Mutation) {
-        guard service == .active else { return }
+        guard service == .active,
+              Self.withPermissions(rows).first(where: { $0.id == id })?.permits(mutation) == true else { return }
         Task { await send(.operation(id, mutation)) }
     }
 
@@ -565,7 +566,18 @@ final class MenuModel: ObservableObject {
     /// Evaluate the runtime's own safety gate against the published snapshots. Stale or
     /// missing evidence fails closed, exactly as the coordinator treats it.
     static func withPermissions(_ rows: [VolumeRow]) -> [VolumeRow] {
+        let rows = rows.map { original in
+            var row = original
+            row.permitted = []
+            return row
+        }
         guard let topology = try? Topology(rows.map(\.spec)) else { return rows }
+        // Match the runtime journal, including siblings sharing the same backing volume.
+        let busy = rows.reduce(into: Set<MountID>()) { scope, row in
+            if row.operationID != nil || row.mutation != nil {
+                scope.formUnion(topology.operationScope(for: row.id))
+            }
+        }
         let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
         let lookup: (MountID) throws -> MountSnapshot = { id in
             guard let row = byID[id], !row.stale, let snapshot = row.snapshot else {
@@ -575,6 +587,7 @@ final class MenuModel: ObservableObject {
         }
         return rows.map { row in
             var row = row
+            guard row.enabled, busy.isDisjoint(with: topology.operationScope(for: row.id)) else { return row }
             row.permitted = Set([Mutation.mount, .normalUnmount, .normalRemount].filter {
                 (try? MountCoordinator.checkSafety($0, for: row.id, in: topology, snapshot: lookup)) != nil
             })

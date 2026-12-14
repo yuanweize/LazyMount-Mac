@@ -144,12 +144,7 @@ struct Lift: ButtonStyle {
 }
 
 extension View {
-    @ViewBuilder func railMaterial() -> some View {
-        let shape = RoundedRectangle(cornerRadius: 23, style: .continuous)
-        if #available(macOS 26, *) {
-            self.glassEffect(.regular, in: shape)
-        } else {
-            self.background(.regularMaterial, in: shape)
-        }
+    func railMaterial() -> some View {
+        modifier(FloatingMaterial(shape: RoundedRectangle(cornerRadius: 23, style: .continuous)))
     }
 }

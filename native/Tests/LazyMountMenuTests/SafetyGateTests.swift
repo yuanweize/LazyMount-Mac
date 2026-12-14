@@ -72,4 +72,21 @@ final class SafetyGateTests: XCTestCase {
         XCTAssertFalse(row.permits(.normalUnmount))
         XCTAssertTrue(QuickVolume(row).permitted.isEmpty)
     }
+
+    func testPendingChildBlocksParentEvenWhenChildStillAppearsAbsent() {
+        var candidates = rows(nas: smb(), image: absent)
+        let child = candidates[1]
+        candidates[1] = VolumeRow(spec: child.spec, name: child.name, enabled: true, engine: child.engine,
+                                  snapshot: child.snapshot, operationID: UUID(), mutation: .mount)
+        let guarded = MenuModel.withPermissions(candidates)
+        XCTAssertTrue(guarded.allSatisfy { $0.permitted.isEmpty })
+        XCTAssertFalse(QuickVolume(guarded[0]).permits(.normalUnmount))
+        XCTAssertTrue(rows(nas: smb(), image: absent)[0].permits(.normalUnmount))
+    }
+
+    func testInvalidTopologyClearsPreviouslyGrantedPermissions() {
+        let child = rows(nas: smb(), image: apfs())[1]
+        XCTAssertTrue(child.permits(.normalUnmount))
+        XCTAssertTrue(MenuModel.withPermissions([child])[0].permitted.isEmpty)
+    }
 }
