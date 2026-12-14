@@ -2,6 +2,17 @@
 
 [English overview](../README.md) · [中文说明](../README_CN.md) · [Build guide](../native/README.md) · [Compatibility and recovery](engineering/native-runtime.md)
 
+## Choose an installation path
+
+Preview 1 is **Build 18** (bundle 4.0.0). The public ZIPs target macOS 13 or later. Test the required disk image and filesystem features on disposable storage first. Use a separate account or machine for evaluation. A release checksum cannot establish publisher identity.
+
+| Starting point | Next step |
+| --- | --- |
+| No previous installation | [First launch](#first-launch) |
+| Earlier shell installation or observer | [Offline review before migration](#migrate-or-upgrade) |
+| Existing Active service | [Same-identity upgrade](../native/README.md#upgrade-an-active-dedicated-agent) for a dedicated agent. Keep the original bundle for rollback. |
+| Retiring storage | [Drain writes and disconnect in order](#stop-or-remove) |
+
 ## First launch
 
 1. Download your architecture's ZIP and SHA256SUMS from the [same release](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0-preview.1). Run `shasum -a 256 LazyMount-*.zip` and compare the entire digest with the line for that filename. This checks file integrity. The archives have ad hoc signatures without a verified publisher identity. Keep Gatekeeper enabled. If macOS blocks launch, use a trusted local build.

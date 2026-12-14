@@ -7,4 +7,10 @@ Start with the [native guide](native/README.md) and [runtime decisions](docs/eng
 3. Add a regression test including failure or interruption. Run Swift, Python and disposable IPC tests. For UI changes check light and dark appearances, keyboard access, reduced motion and transparency, and all shipped locales.
 4. Include the tested OS, CPU, commands, results, skips and remaining risks in the pull request. Never publish raw diagnostics or real mount screenshots. Report vulnerabilities [privately](SECURITY.md).
 
+## Review a translation
+
+Check [Localizable.xcstrings](native/Resources/Localizable.xcstrings) against the visible action in the menu and Storage Manager. Keep format arguments intact. In particular, distinguish a successful read, an unknown queue and a completed upload. Include the language, the screen and a fictional example. Run the [catalog and bundle checks](native/README.md#additional-checks).
+
+## Dependencies and releases
+
 For dependency changes update the lockfile, pinned source references, license bundle and source packaging together. Keep release archives and personal signing material outside Git. CI exercises hosted builds and disposable tests. Production interruptions require a planned maintenance window.

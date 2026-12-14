@@ -30,6 +30,10 @@ Runtime acceptance and the worker journal share one operation ID. The worker rec
 
 Recovery takes the same resource locks and checks the journal's resulting mount state. It resolves a matching interrupted attach after a live identity and read verification, or an interrupted unmount after safe absence. It cannot certify an ambiguous partial attachment or dirty Rclone cache. Those operations remain blocked, while unrelated scopes can proceed. Transport failures get bounded exponential retry with jitter and a circuit cooldown. Busy, dirty, identity, permission, corruption and unknown failures await new verified evidence or an explicit operation. A failed manual disconnect does not suppress automount.
 
+### ADR · Action availability
+
+Both SwiftUI surfaces derive available mutations from the coordinator’s `checkSafety` result for the published observations. Pending operations reserve their dependency scopes. Invalid topology clears available actions. The menu model rechecks eligibility on dispatch. A displayed action can become stale between rendering and execution. The runtime remains responsible for accepting the request and the worker verifies live state before a change. A successful read with an unknown Rclone queue keeps the Finder action separate from permission to detach.
+
 ### ADR · Production credential and durability boundaries
 
 SMB profiles can use an existing Internet Password via an exact host, port, share and account match or a separately provisioned Generic Password reference. System NetAuth is allowed to reuse its existing Internet Password when the worker cannot obtain the item under its own ACL. The background worker never displays Keychain prompts. Retaining a reference is distinct from proving authentication during a production NetFS remount. [Apple Keychain implementation note](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains)

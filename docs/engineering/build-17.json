@@ -1,0 +1,240 @@
+{
+  "build": 17,
+  "version": "4.0.0-preview.1",
+  "date": "2026-12-13",
+  "local": {
+    "host": "arm64",
+    "sdk": "27.2",
+    "signature": "pinned local",
+    "configurationAndDevicesAndRclonePIDPreserved": true,
+    "backgroundCredentialAccessible": 1,
+    "automaticMounting": true,
+    "verifiedMountedReads": 3,
+    "liveProbe": {
+      "bytes": 8388608,
+      "storageOrder": [
+        "SMB",
+        "APFS image",
+        "Rclone"
+      ],
+      "sha256": "b4b0aa7908ca1ffb3174b206650d9125337c7e871e5abacede12068e19eae980",
+      "directRemoteMatched": true,
+      "cacheDescriptorMatched": true,
+      "dirty": [
+        true,
+        false
+      ],
+      "queueReturnedIdle": true,
+      "writeAndSyncSeconds": [
+        0.3549,
+        0.0999,
+        0.2159
+      ],
+      "readSeconds": [
+        0.1042,
+        0.0015,
+        0.1185
+      ]
+    }
+  },
+  "swift": {
+    "tests": 75,
+    "passedInSuite": 73,
+    "passedSeparately": [
+      "Samba APFS",
+      "Protected Rclone status"
+    ],
+    "failures": 0
+  },
+  "pythonTestsPassed": 11,
+  "archiveIPC": {
+    "ipcRoundTrip": true,
+    "statusTracksRevision": true,
+    "observeOnlyMutationRejected": true,
+    "staleRevisionRejected": true,
+    "cleanStateDirectoryCreated": true,
+    "credentialCheckOnTestStateRejected": true,
+    "imageCreationInObserveRejected": true,
+    "migrationOnTestStateRejected": true,
+    "explicitObserveOverridesActivation": true,
+    "persistedPause": true,
+    "journalRestart": true,
+    "twoNormalExits": true
+  },
+  "disposableWebDAVReplay": {
+    "version": "rclone v1.72.1",
+    "protocol": "WebDAV local fixture",
+    "beforeStopQueued": 1,
+    "persistedDirtyEntries": 1,
+    "afterRestartQueued": 0,
+    "sha256": "def70b2813b811b3ac55129b975bd89f2d9464e3cc2cec51844364717293c575",
+    "replaySeconds": 8.115,
+    "initialExit": 143,
+    "restartedExit": 143,
+    "bytes": 4096
+  },
+  "isolatedSamba": {
+    "server": "4.17.12",
+    "fullSync": true,
+    "serverNoReplace": true,
+    "blockedAfter": [
+      "exit-detached",
+      "disconnect",
+      "exit-renamed"
+    ],
+    "postRemountSHA256": "f965b526538d757ca2d6114af6517c57cbcb3650b71d8cfb92046a04ef2f566b"
+  },
+  "samples": {
+    "build16": {
+      "windowSeconds": 60.03,
+      "samples": {
+        "nativeRuntime": {
+          "cpuSeconds": 0.00042,
+          "cpuPercentOfOneCore": 0.0007,
+          "residentBytes": 12713984,
+          "physicalFootprintBytes": 5440136,
+          "packageIdleWakeups": 0,
+          "interruptWakeups": 3
+        },
+        "rcloneProcess": {
+          "cpuSeconds": 0.00044,
+          "cpuPercentOfOneCore": 0.0007,
+          "residentBytes": 29523968,
+          "physicalFootprintBytes": 32113672,
+          "packageIdleWakeups": 9,
+          "interruptWakeups": 599
+        },
+        "nativeGUI": {
+          "cpuSeconds": 0.00214,
+          "cpuPercentOfOneCore": 0.0036,
+          "residentBytes": 71892992,
+          "physicalFootprintBytes": 67503160,
+          "packageIdleWakeups": 4,
+          "interruptWakeups": 23
+        }
+      },
+      "workerPIDsSeen": 1,
+      "ipcStatusLatency": {
+        "samples": 29,
+        "p50Ms": 0.621,
+        "p95Ms": 0.714
+      },
+      "workerSampleIntervalSeconds": 2,
+      "workload": "installed processes during status polling"
+    },
+    "build17": [
+      {
+        "windowSeconds": 180.05,
+        "samples": {
+          "nativeRuntime": {
+            "cpuSeconds": 0.00194,
+            "cpuPercentOfOneCore": 0.0011,
+            "residentBytes": 12533760,
+            "physicalFootprintBytes": 5390984,
+            "packageIdleWakeups": 0,
+            "interruptWakeups": 29
+          },
+          "nativeGUI": {
+            "cpuSeconds": 0.00335,
+            "cpuPercentOfOneCore": 0.0019,
+            "residentBytes": 29425664,
+            "physicalFootprintBytes": 46220296,
+            "packageIdleWakeups": 0,
+            "interruptWakeups": 71
+          },
+          "rcloneProcess": {
+            "cpuSeconds": 0.00366,
+            "cpuPercentOfOneCore": 0.002,
+            "residentBytes": 24428544,
+            "physicalFootprintBytes": 43369480,
+            "packageIdleWakeups": 0,
+            "interruptWakeups": 2434
+          }
+        },
+        "workerPIDsSeen": 2,
+        "ipcStatusLatency": {
+          "samples": 86,
+          "p50Ms": 0.622,
+          "p95Ms": 6.392
+        },
+        "workerSampleIntervalSeconds": 2,
+        "workload": "installed processes during status polling"
+      },
+      {
+        "windowSeconds": 120.06,
+        "samples": {
+          "nativeRuntime": {
+            "cpuSeconds": 0.00085,
+            "cpuPercentOfOneCore": 0.0007,
+            "residentBytes": 12288000,
+            "physicalFootprintBytes": 5456520,
+            "packageIdleWakeups": 0,
+            "interruptWakeups": 11
+          },
+          "nativeGUI": {
+            "cpuSeconds": 0.04111,
+            "cpuPercentOfOneCore": 0.0342,
+            "residentBytes": 61669376,
+            "physicalFootprintBytes": 51610632,
+            "packageIdleWakeups": 1,
+            "interruptWakeups": 1905
+          },
+          "rcloneProcess": {
+            "cpuSeconds": 0.00112,
+            "cpuPercentOfOneCore": 0.0009,
+            "residentBytes": 30343168,
+            "physicalFootprintBytes": 38142984,
+            "packageIdleWakeups": 0,
+            "interruptWakeups": 934
+          }
+        },
+        "workerPIDsSeen": 2,
+        "ipcStatusLatency": {
+          "samples": 58,
+          "p50Ms": 0.479,
+          "p95Ms": 1.189
+        },
+        "workerSampleIntervalSeconds": 2,
+        "workload": "installed processes during status polling"
+      },
+      {
+        "windowSeconds": 90.05,
+        "samples": {
+          "nativeRuntime": {
+            "cpuSeconds": 0.00067,
+            "cpuPercentOfOneCore": 0.0007,
+            "residentBytes": 12058624,
+            "physicalFootprintBytes": 5472904,
+            "packageIdleWakeups": 0,
+            "interruptWakeups": 8
+          },
+          "nativeGUI": {
+            "cpuSeconds": 0.00177,
+            "cpuPercentOfOneCore": 0.002,
+            "residentBytes": 67567616,
+            "physicalFootprintBytes": 51643424,
+            "packageIdleWakeups": 0,
+            "interruptWakeups": 40
+          },
+          "rcloneProcess": {
+            "cpuSeconds": 0.00073,
+            "cpuPercentOfOneCore": 0.0008,
+            "residentBytes": 19562496,
+            "physicalFootprintBytes": 38142984,
+            "packageIdleWakeups": 0,
+            "interruptWakeups": 629
+          }
+        },
+        "workerPIDsSeen": 0,
+        "ipcStatusLatency": {
+          "samples": 45,
+          "p50Ms": 0.546,
+          "p95Ms": 0.699
+        },
+        "workerSampleIntervalSeconds": 2,
+        "workload": "installed processes during status polling"
+      }
+    ]
+  },
+  "scope": "Historical single-host measurements and development fixtures only. Public Preview 1 uses Build 18. See its release SHA256SUMS."
+}

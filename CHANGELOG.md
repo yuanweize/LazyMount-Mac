@@ -1,11 +1,17 @@
 # Changelog
 
-## 4.0.0-preview.1 · Build 17 · 2026-12-13
+## 4.0.0-preview.1 · Build 18 · 2026-12-14
 
 - Ship a Swift menu app, background runtime, CLI and isolated I/O worker. Retire the shell writer and old installers. Retain offline import, historical fixtures and migration checks.
-- Refine the floating sidebar, glass, popover, icons, contrast and motion. Support English and Simplified and Traditional Chinese.
+- Refine the floating sidebar, glass, popover, icons, contrast and motion. Add Czech, German, Spanish, French, Japanese and Korean alongside English and both Chinese variants. Show a separate amber indicator when reads succeed but the Rclone queue is unknown.
+- Avoid a Swift 6.3.3 IRGen crash in the manager. Share operation checks between the menu, manager and coordinator. Reject overlapping work and discard permissions when topology is invalid.
+- Check Swift compiler strings, all nine bundled languages and packaged service restarts on both native CI architectures.
 - Tie status to configuration revisions, discard stale refreshes, drain configuration work on shutdown and reject upgrades while write-back is unresolved.
 - Publish separate arm64 and x86_64 ad hoc builds with corresponding SMB source, license texts and SHA-256 checksums. See [preview limits](docs/engineering/native-release-checkpoint.md).
+
+## Installed Build 17 · 2026-12-13
+
+Same-identity local upgrade after the Build 16 handoff. [Measurements and fixture results](docs/engineering/build-17.json) belong to this checkpoint. Earlier local ZIP checksums are retired.
 
 ## Internal builds 9–16 · 2026-12-13
 
