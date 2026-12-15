@@ -4,13 +4,13 @@ import LazyMountMac
 import SwiftUI
 
 enum ManagerPage: String, CaseIterable, Identifiable {
-    case overview, storage, diskImages, topology, transfers, benchmark, activity, general, security, diagnostics, about
+    case overview, storage, diskImages, topology, transfers, benchmark, activity, general, recovery, security, diagnostics, updates, about
 
     var id: String { rawValue }
     var section: ManagerPage {
         switch self {
         case .diskImages, .topology: .storage
-        case .security, .diagnostics, .about: .general
+        case .recovery, .security, .diagnostics, .updates, .about: .general
         default: self
         }
     }
@@ -19,7 +19,7 @@ enum ManagerPage: String, CaseIterable, Identifiable {
     var tabs: [ManagerPage] {
         switch section {
         case .storage: [.storage, .diskImages, .topology]
-        case .general: [.general, .security, .diagnostics, .about]
+        case .general: [.general, .recovery, .security, .diagnostics, .updates, .about]
         default: []
         }
     }
@@ -34,6 +34,8 @@ enum ManagerPage: String, CaseIterable, Identifiable {
         case .benchmark: "Benchmark"
         case .activity: "Activity"
         case .general: "General"
+        case .recovery: "Recovery"
+        case .updates: "Updates"
         case .security: "Security"
         case .diagnostics: "Diagnostics"
         case .about: "About LazyMount"
@@ -50,6 +52,8 @@ enum ManagerPage: String, CaseIterable, Identifiable {
         case .benchmark: "speedometer"
         case .activity: "clock.arrow.circlepath"
         case .general: "gearshape"
+        case .recovery: "arrow.clockwise.heart"
+        case .updates: "arrow.down.circle"
         case .security: "lock.shield"
         case .diagnostics: "stethoscope"
         case .about: "info.circle"
@@ -321,6 +325,8 @@ struct StorageManagerView: View {
         case .benchmark: BenchmarkView(run: benchmark)
         case .activity: activity
         case .general: general
+        case .recovery: recovery
+        case .updates: settings { UpdatePanel() }
         case .security: security
         case .diagnostics: diagnostics
         case .about: about
@@ -623,6 +629,7 @@ struct StorageManagerView: View {
         settings {
             GroupCard(title: "Appearance", symbol: "circle.lefthalf.filled") {
                 AppearanceSamples(choice: $appearance)
+                GeneralPreferences()
             }
             GroupCard(title: "Background service", symbol: "bolt.horizontal") {
                 LabeledContent("Status") { Text(model.service.title) }
@@ -630,7 +637,7 @@ struct StorageManagerView: View {
                     Label("Management stays with the current owner.", systemImage: "eye")
                         .foregroundStyle(.secondary)
                 } else if let automatic = model.automatic {
-                    Toggle("Automatically mount enabled volumes", isOn: Binding(
+                    Toggle("Auto-connect and recover", isOn: Binding(
                         // An explicit closure avoids an @isolated(any) partial-application
                         // thunk that crashes IRGen in Swift 6.3.
                         get: { automatic }, set: { model.setAutomatic($0) }
@@ -638,6 +645,7 @@ struct StorageManagerView: View {
                     .toggleStyle(.switch).disabled(model.service != .active)
                 }
                 LabeledContent("Storage profiles", value: model.rows.count.formatted())
+                RuntimeControls(model: model)
             }
             GroupCard(title: "Configuration", symbol: "slider.horizontal.3") {
                 ViewThatFits(in: .horizontal) {
@@ -652,6 +660,43 @@ struct StorageManagerView: View {
         Button("Set Up Storage…") { model.presentsSetup = true }.buttonStyle(.borderedProminent)
         Button("Import Configuration…", action: model.importConfiguration).disabled(!serviceAvailable)
         Button("Export Configuration…", action: model.exportConfiguration).disabled(!serviceAvailable)
+    }
+
+    private var recovery: some View {
+        settings {
+            GroupCard(title: "Recovery", symbol: "arrow.clockwise") {
+                Toggle("Auto-connect and recover", isOn: Binding(
+                    get: { model.automatic == true }, set: { model.setAutomatic($0) }
+                )).disabled(model.service != .active)
+                Button("Show Activity") { model.page = .activity }
+            }
+            ForEach(model.rows.filter { $0.spec.backend == .apfsImage }) { row in
+                GroupCard(title: "Disk Images", symbol: "internaldrive") {
+                    LabeledContent(row.name) { StatusLabel(row: row) }
+                    Text(verbatim: row.spec.expectedSource ?? "–").font(.caption).textSelection(.enabled)
+                    if let pin = row.spec.expectedUUID {
+                        Text(verbatim: pin.uuidString).font(.caption.monospaced()).textSelection(.enabled)
+                    }
+                    if row.spec.readOnly != true && row.spec.expectedUUID != nil {
+                        let force = row.spec.authorizedRecovery?.forceDetach == true
+                        let repair = row.spec.authorizedRecovery?.repair == true
+                        Toggle("Allow forced detach if normal eject fails", isOn: Binding(
+                            get: { force }, set: { model.authorize(row.spec, force: $0, repair: repair) }
+                        )).disabled(model.service != .active || row.mutation != nil)
+                        Toggle("Allow offline First Aid for confirmed errors", isOn: Binding(
+                            get: { repair }, set: { model.authorize(row.spec, force: force, repair: $0) }
+                        )).disabled(model.service != .active || row.mutation != nil)
+                    }
+                    if let event = model.activity.first(where: { $0.mount == row.id && $0.automatic == true }) {
+                        LabeledContent(event.timestamp.formatted()) {
+                            if event.message == "operationVerified" { Label("Recovery", systemImage: "checkmark.circle") }
+                            else { Text(verbatim: event.message) }
+                        }
+                        if let cause = event.cause { Text(verbatim: cause.rawValue).foregroundStyle(.secondary) }
+                    }
+                }
+            }
+        }
     }
 
     private var security: some View {
@@ -673,18 +718,24 @@ struct StorageManagerView: View {
                         if row.snapshot?.observation.transfers != nil && !row.stale { Label("Queue authenticated", systemImage: "checkmark.shield").foregroundStyle(LM.sea) }
                         else { Text("Queue not verified") }
                     }
+                    if let revision = model.revision, model.configuration?.rcloneEndpoints?[row.id.rawValue] != nil {
+                        BackgroundAccess(row: row, revision: revision, managed: true) { passed in
+                            if passed && row.snapshot?.observation.transfers == nil { model.refresh() }
+                        }.id(revision + row.id.rawValue)
+                    }
                 }
             }
             GroupCard(title: "Mount safety", symbol: "checkmark.shield") {
                 LabeledContent("Mounted volumes") { Text("Identity checked by the service") }
                 LabeledContent("Disconnect") { Text("Normal unmount") }
-                LabeledContent("Disk repair") { Text("Manual system maintenance") }
+                Button("Recovery") { model.page = .recovery }
             }
         }
     }
 
     private var diagnostics: some View {
         settings {
+            ResourcePanel()
             GroupCard(title: "Storage service", symbol: "waveform.path.ecg") {
                 LabeledContent("Status") { Text(model.service.title) }
                 ForEach(model.rows) { row in
@@ -710,8 +761,15 @@ struct StorageManagerView: View {
                 let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "–"
                 Text(verbatim: version + " (" + build + ")").foregroundStyle(.secondary)
             }
-            Label(model.service.title, systemImage: model.service.symbol)
-                .foregroundStyle(.secondary)
+            Label(model.service.title, systemImage: model.service.symbol).foregroundStyle(.secondary)
+            Text("Auto-connect and recover")
+            Text(verbatim: "SMB · APFS · Rclone  /  © yuanweize · MIT")
+            HStack {
+                Link("GitHub", destination: Releases.home)
+                Link("Documentation", destination: Releases.home.appendingPathComponent("tree/main/docs"))
+                Link("Release Notes", destination: Releases.home.appendingPathComponent("releases"))
+                Link("Issues", destination: Releases.home.appendingPathComponent("issues"))
+            }
         }
         .surface(42)
         .frame(maxWidth:.infinity,maxHeight:.infinity)
@@ -931,7 +989,17 @@ private struct VolumeInspector: View {
                 if row.spec.backend == .rclone {
                     field("Upload queue") { Text(activityText(row.snapshot?.observation.dirtyWrites)) }
                 }
-                Text("Directory checks do not test writes or durability.").font(.caption).foregroundStyle(.secondary)
+                if row.spec.backend == .apfsImage && row.spec.readOnly != true {
+                    if row.health == .blocked || row.health == .degraded {
+                        if let failure = row.snapshot?.observation.failure, failure != .none {
+                            Text(verbatim: failure.rawValue).monospaced()
+                        }
+                        Text("Stop writes. Check the share and backup before offline verification.")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                } else {
+                    Text("Directory checks do not test writes or durability.").font(.caption).foregroundStyle(.secondary)
+                }
                 field("Open handles") { Text(activityText(row.snapshot?.observation.handles)) }
             }
             Group {

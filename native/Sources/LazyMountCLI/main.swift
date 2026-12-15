@@ -14,6 +14,8 @@ struct PublicStatus: Encodable {
         let health: Health
         let presence: Presence
         let read: Probe
+        let write: Probe
+        let writeBack: Probe
         let failure: FailureKind
         let pending: Activity
         let transfers: TransferSnapshot?
@@ -24,7 +26,8 @@ struct PublicStatus: Encodable {
     init(_ value: RuntimeStatus) {
         checks = value.mounts.map {
             let o = $0.observation
-            return Check(health: $0.health, presence: o.presence, read: o.probe, failure: o.failure,
+            return Check(health: $0.health, presence: o.presence, read: o.probe, write: o.writeProbe ?? .unknown,
+                         writeBack: o.writeBack, failure: o.failure,
                          pending: o.dirtyWrites, transfers: o.transfers, reason: $0.reason)
         }
         mode = value.mode

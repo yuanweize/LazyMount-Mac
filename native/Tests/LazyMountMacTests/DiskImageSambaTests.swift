@@ -3,6 +3,8 @@ import Darwin
 import Foundation
 import LazyMountCore
 import XCTest
+import LazyMountIPC
+@testable import LazyMountRuntime
 @testable import LazyMountMac
 
 @MainActor
@@ -44,7 +46,7 @@ final class DiskImageSambaTests: XCTestCase {
         do {
             try await NetFSMounter.mount(url: XCTUnwrap(smb.url), point: sharePoint.path, account: smb.account,
                                         fixturePassword: password)
-            let mounted = try await Self.verifiedShare(path: sharePoint.path, source: source)
+            var mounted = try await Self.verifiedShare(path: sharePoint.path, source: source)
             let probeFrom = sharePoint.appendingPathComponent("exclusive-rename-probe")
             let probeTo = sharePoint.appendingPathComponent("exclusive-rename-destination")
             try FileManager.default.createDirectory(at: probeFrom, withIntermediateDirectories: false)
@@ -132,6 +134,113 @@ final class DiskImageSambaTests: XCTestCase {
             let file = imagePoint.appendingPathComponent("fixture.bin")
             try payload.write(to: file, options: .withoutOverwriting)
             try Self.fullSync(file)
+            XCTAssertEqual(attached.observation.writeProbe, .passed)
+            if let marker = environment["LAZYMOUNT_SAMBA_DROP_MARKER"] {
+                // Recreate boot after losing an attached device, with both journals
+                // still recording a failed automatic remount. No harness mount follows.
+                stage = "lost-attachment"
+                _ = try await operations.perform(.normalUnmount, on: imageID)
+                XCTAssertNil(try DiskImages.attached(imagePath))
+                let pending = RuntimeOperation(mount: imageID, mutation: .normalRemount, manual: false)
+                let intent: [String: Any] = ["operation": pending.id.uuidString,
+                    "mount": ["rawValue": imageID.rawValue], "action": pending.mutation.rawValue,
+                    "phase": "blocked", "updatedAt": Date().timeIntervalSinceReferenceDate,
+                    "configurationRevision": saved.revision]
+                let storage = try PrivateFiles.directory(root, create: false)
+                defer { close(storage) }
+                try PrivateFiles.write(JSONSerialization.data(withJSONObject: intent),
+                                       name: "operation-\(imageID.rawValue).json", in: storage, replace: true)
+                var journal = RuntimeJournal()
+                journal.pending = [pending]
+                var stalled = RecoverySchedule()
+                stalled.recordFailure(.unknown, now: Date(), cooldown: 300, jitter: 0)
+                journal.recovery[imageID.rawValue] = stalled
+                journal.freshActivation = true
+                journal.activationRevision = saved.revision
+                try RuntimeJournalFile(directory: root).save(journal)
+                let runtime = try StorageRuntime(directory: root, authorityProvider: { authority }, worker: worker)
+                await runtime.start(requestedActive: true)
+                await runtime.signal(.wake)
+                func waitForHealthy(after: Date, requireRecovery: Bool) async throws {
+                    for tick in 0..<150 {
+                        try await Task.sleep(for: .seconds(1))
+                        guard let status = await runtime.request(.status).status else { continue }
+                        let row = status.mounts.first { $0.id == imageID }
+                        let verified = status.activity.filter { $0.timestamp >= after && $0.message == "operationVerified" }
+                        if tick % 10 == 0 {
+                            print("SAMBA_APFS_EVIDENCE tick=\(tick) health=\(String(describing: row?.health)) events=\(status.activity.prefix(5).map(\.message))")
+                        }
+                        if row?.health == .healthy, row?.observation.uuid == pin, row?.observation.writeProbe == .passed,
+                           status.activeOperations.isEmpty, !requireRecovery || verified.contains(where: { $0.mount == imageID }) {
+                            print("SAMBA_APFS_EVIDENCE autonomous=\(requireRecovery) verified=\(verified.compactMap { $0.mount?.rawValue })")
+                            return
+                        }
+                    }
+                    throw POSIXError(.ETIMEDOUT)
+                }
+                do {
+                    try await waitForHealthy(after: pending.startedAt, requireRecovery: true)
+                    let boot = await runtime.request(.status).status
+                    XCTAssertTrue(boot?.activity.contains { $0.mount == imageID && $0.message == "journalReconciled" } == true)
+                    XCTAssertEqual(try Data(contentsOf: file), payload)
+                    print("SAMBA_APFS_EVIDENCE staleJournal=simulated absentImage=real startupAttach=runtime readback=passed")
+                    stage = "mounted-einval"
+                    let faultTime = Date()
+                    let state = try PrivateFiles.directory(root, create: false)
+                    defer { close(state) }
+                    try PrivateFiles.write(Data([1]), name: "fixture-refuse-eject", in: state, replace: false)
+                    try PrivateFiles.write(Data(receipt.volumeUUID.uuidString.utf8), name: "fixture-einval", in: state, replace: false)
+                    await runtime.signal(.wake)
+                    try await waitForHealthy(after: faultTime, requireRecovery: true)
+                    let recovered = await runtime.request(.status).status
+                    let attempts = recovered?.activity.filter { $0.mount == imageID && $0.timestamp >= faultTime &&
+                        $0.message == "operationVerified" }
+                    let refusals = recovered?.activity.filter { $0.mount == imageID && $0.timestamp >= faultTime &&
+                        $0.message == "ordinaryReleaseFailed" && $0.automatic == true }
+                    XCTAssertEqual(refusals?.count, 1)
+                    XCTAssertGreaterThanOrEqual(try XCTUnwrap(attempts?.first).timestamp.timeIntervalSince(
+                        try XCTUnwrap(refusals?.first).timestamp), 5)
+                    XCTAssertEqual(attempts?.count, 1)
+                    XCTAssertEqual(attempts?.first?.cause, .invalidArgument)
+                    XCTAssertEqual(attempts?.first?.automatic, true)
+                    XCTAssertNil(try PrivateFiles.read("fixture-einval", from: state))
+                    XCTAssertEqual(try Data(contentsOf: file), payload)
+                    print("SAMBA_APFS_EVIDENCE mountedEINVAL=simulated firstEjectRefusal=simulated normalEject=real remount=runtime")
+                    for cycle in 0..<(environment["LAZYMOUNT_RESTART_FIXTURE"] == "1" ? 3 : 1) {
+                        stage = "mounted-disconnect"
+                        let start = Date()
+                        try Data().write(to: URL(fileURLWithPath: cycle == 0 ? marker : marker + String(cycle)), options: .withoutOverwriting)
+                        let ready = (cycle == 0 ? marker : marker + String(cycle)) + ".up"
+                        for _ in 0..<300 where !FileManager.default.fileExists(atPath: ready) {
+                            try await Task.sleep(for: .milliseconds(100))
+                        }
+                        guard FileManager.default.fileExists(atPath: ready) else { throw POSIXError(.ETIMEDOUT) }
+                        // Supply OS inventory events only. No mount requests from the harness.
+                        let events = Task {
+                            while !Task.isCancelled {
+                                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                                await runtime.signal(cycle == 2 ? .wake : .diskChanged)
+                            }
+                        }
+                        defer { events.cancel() }
+                        try await waitForHealthy(after: start, requireRecovery: true)
+                        mounted = try await Self.verifiedShare(path: sharePoint.path, source: source)
+                        guard try DiskImages.identity(path: imagePath, pin: receipt.volumeUUID)?.mountPoint == imagePoint.path else { throw ProductionBackendError.identityChanged }
+                        let check = imagePoint.appendingPathComponent(UUID().uuidString)
+                        let newData = Data(UUID().uuidString.utf8)
+                        try newData.write(to: check, options: .withoutOverwriting)
+                        try Self.fullSync(check)
+                        XCTAssertEqual(try Data(contentsOf: check), newData)
+                        try FileManager.default.removeItem(at: check)
+                        guard try Data(contentsOf: file) == payload else { throw POSIXError(.EIO) }
+                        print("SAMBA_APFS_EVIDENCE reconnect=runtime readback=passed")
+                    }
+                } catch {
+                    await runtime.shutdown()
+                    throw error
+                }
+                await runtime.shutdown()
+            }
             stage = "normal-eject"
             _ = try await operations.perform(.normalUnmount, on: imageID)
             XCTAssertNil(try DiskImages.attached(imagePath))

@@ -2,7 +2,6 @@ import Foundation
 
 public enum Mutation: String, Codable, Sendable {
     case mount, normalUnmount, normalRemount
-    // Deliberately no force/repair in this phase. Neither can be scheduled.
 }
 public enum SafetyError: Error, Equatable, Sendable {
     case unknownMount, staleObservation(MountID), unverifiedIdentity(MountID), unsafePresence(MountID)
@@ -71,12 +70,24 @@ public actor MountCoordinator {
             return (.unknown, "presence unknown")
         case .mounted:
             guard Self.identityMatches(spec, observation) else { return (.blocked, "identity mismatch") }
+            if spec.backend == .apfsImage && (observation.failure != .none || observation.writeProbe == .failed) {
+                return (.blocked, "recovery required (\(observation.failure.rawValue)). Waiting for safe recovery.")
+            }
             if observation.failure != .none { return (.degraded, "probe: \(observation.failure.rawValue)") }
+            if spec.backend == .rclone && observation.dirtyWrites == .unknown {
+                return (.degraded, "Rclone queue not verified")
+            }
             if let queue = observation.transfers, queue.errors > 0 || queue.cacheFull {
                 return (.degraded, "write-back failed or cache full")
             }
             if observation.probe == .failed { return (.degraded, "read failed") }
             guard observation.probe == .passed else { return (.unknown, "read not verified") }
+            if spec.backend == .apfsImage && spec.readOnly != true {
+                guard observation.writeProbe == .passed, observation.filesystemID != nil else {
+                    return (.degraded, "mounted and readable, write not verified")
+                }
+                return (.healthy, "client write, sync and read verified, remote write-back unknown")
+            }
             return (.healthy, "identity and read verified")
         }
     }
@@ -162,10 +173,11 @@ public actor MountCoordinator {
             }
         }
         if mutation == .mount {
-            guard o.presence == .absent, o.failure == .none else { throw SafetyError.unsafePresence(id) }
+            guard (o.presence == .absent && o.failure == .none) || o.resumableAttachment(spec) else { throw SafetyError.unsafePresence(id) }
             guard o.handles == .idle, o.dirtyWrites == .idle else { throw SafetyError.busyOrUnknown(id) }
             for dep in topology.descendants(of: id).sorted() {
                 let child = try current(dep).observation
+                if let image = topology.mounts[dep], child.permitsBackingMount(spec, image: image) { continue }
                 guard child.presence == .absent, child.handles == .idle, child.dirtyWrites == .idle,
                       child.failure == .none else { throw SafetyError.dependentNotAbsent(dep) }
             }
@@ -176,7 +188,7 @@ public actor MountCoordinator {
         guard o.handles == .idle, o.dirtyWrites == .idle else { throw SafetyError.busyOrUnknown(id) }
         // A normal remount may handle verified read failures, not permission,
         // corruption, transport failure, or ambiguous/unknown I/O.
-        if mutation == .normalRemount && o.failure != .none { throw SafetyError.unsafeFailure(id) }
+        if mutation == .normalRemount && o.failure != .none && !o.recoverableImage(spec) { throw SafetyError.unsafeFailure(id) }
         for dep in topology.descendants(of: id).sorted() {
             let child = try current(dep).observation
             guard child.presence == .absent, child.handles == .idle, child.dirtyWrites == .idle,

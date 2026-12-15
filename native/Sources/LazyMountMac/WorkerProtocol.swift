@@ -20,7 +20,8 @@ enum IORequest: Codable, Sendable {
 
     var readOnly: Bool {
         switch self {
-        case .observe, .productionRead, .credentialAvailability, .authorizeExisting, .attachedDiskImage: true
+        case .productionRead(let read): read.writer == nil
+        case .observe, .credentialAvailability, .authorizeExisting, .attachedDiskImage: true
         case .createDiskImage, .discardSMBCredential, .prepareSMBCredential, .fixture, .liveWorkload,
                 .productionMutation, .reconcileMutation, .freshSMBCredentialSession: false
         }
@@ -80,28 +81,28 @@ public enum IOWorkerEntry {
             } else {
                 reply = IOReply(production: ProductionReply(error: .configurationChanged))
             }
-        case .authorizeExisting(let request):
+        case .authorizeExisting(let read), .credentialAvailability(let read):
             do {
-                let (config, _, spec) = try request.load()
-                guard request.stateURL.path == NativeConfiguration.directory.path, spec.backend == .smb,
-                      let profile = config.profile(for: spec.id)?.smb, let ref = profile.credential,
-                      SMBCredentialProvisioning.applies(ref, to: profile) else { throw ProductionBackendError.unauthorized }
-                _ = try Keychain.password(service: ref.service, account: ref.account, allowInteraction: true)
-                reply = IOReply(production: ProductionReply(error: nil))
-            } catch {
-                reply = IOReply(production: ProductionReply(error: ProductionWorker.classify(error)))
-            }
-        case .credentialAvailability(let request):
-            do {
-                let (configuration, _, spec) = try request.load()
-                guard spec.backend == .smb, let smb = configuration.profile(for: spec.id)?.smb else {
-                    throw ProductionBackendError.unsupported
-                }
-                if let credential = smb.credential {
-                    _ = try Keychain.password(service: credential.service, account: credential.account)
-                } else {
-                    _ = try Keychain.smbPassword(host: smb.host, port: smb.port, share: smb.share, account: smb.account)
-                }
+                let (config, _, spec) = try read.load()
+                let prompt: Bool
+                if case .authorizeExisting = request { prompt = true } else { prompt = false }
+                guard !prompt || read.stateURL.path == NativeConfiguration.directory.path,
+                      let profile = config.profile(for: spec.id) else { throw ProductionBackendError.unauthorized }
+                if spec.backend == .rclone, let endpoint = config.rcloneEndpoints?[spec.id.rawValue],
+                   endpoint.valid, endpoint.vfs == profile.rclone?.remote {
+                    _ = try Keychain.password(service: RcloneStatus.keychainService, account: endpoint.keychainAccount,
+                                              allowInteraction: prompt)
+                } else if spec.backend == .smb, let smb = profile.smb {
+                    if let ref = smb.credential {
+                        guard !prompt || SMBCredentialProvisioning.applies(ref, to: smb) else {
+                            throw ProductionBackendError.unauthorized
+                        }
+                        _ = try Keychain.password(service: ref.service, account: ref.account, allowInteraction: prompt)
+                    } else {
+                        guard !prompt else { throw ProductionBackendError.unauthorized }
+                        _ = try Keychain.smbPassword(host: smb.host, port: smb.port, share: smb.share, account: smb.account)
+                    }
+                } else { throw ProductionBackendError.unsupported }
                 reply = IOReply(production: ProductionReply(error: nil))
             } catch {
                 reply = IOReply(production: ProductionReply(error: ProductionWorker.classify(error)))

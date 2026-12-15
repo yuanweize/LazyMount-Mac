@@ -137,12 +137,12 @@ enum DiskImages {
         return (uuid, (description[kDADiskDescriptionVolumePathKey as String] as? URL)?.path)
     }
 
-    static func attachOffline(_ path: String, inheritedLock: Int32? = nil) throws {
+    static func attachOffline(_ path: String, readOnly: Bool = false, inheritedLock: Int32? = nil) throws {
         let modern = try ToolProcess.run(diskutil, ["image", "attach", "--help"])
         let help = String(decoding: modern.stdout, as: UTF8.self)
         guard modern.status == 0, help.contains("--noMount"), help.contains("--plist")
         else { throw DiskIdentityError.unavailable }
-        _ = try plist(diskutil, ["image", "attach", "--plist", "--noMount", path], inheritedLock: inheritedLock)
+        _ = try plist(diskutil, ["image", "attach", "--plist", "--noMount"] + (readOnly ? ["--readOnly"] : []) + [path], inheritedLock: inheritedLock)
     }
 
     static func check(_ args: [String], inheritedLock: Int32? = nil) throws {

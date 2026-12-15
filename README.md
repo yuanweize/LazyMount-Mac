@@ -33,7 +33,7 @@ A login item can reopen a share. LazyMount remembers **which volume depends on w
 
 **Media Archive** waits for its share. LazyMount checks the backing path, physical store and APFS volume UUID before making the image available.
 
-**Team Cloud** can recover independently. A green read check can coexist with an unknown upload queue. Open **Transfers** to see what is still waiting.
+**Team Cloud** can recover independently. The 4.1 candidate marks a readable drive with an unknown queue as degraded. Open **Transfers** to see what is still waiting.
 
 <br clear="right">
 
@@ -57,7 +57,7 @@ Before shutting down the NAS, pause automation and close the library. Disconnect
 
 1. **Choose your Mac.** Download the [4.0.0 ZIP and checksums](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0). Run `shasum -a 256 LazyMount-4.0.0-*.zip` and compare the full digest for your filename.
 2. **Start in Observe mode.** On a fresh account, unpack into `~/Applications`. Open **Storage Manager → Settings → General → Set Up Storage**. Enable the background service and approve it in Login Items if prompted.
-3. **Add one connection.** Verify the share before adding an image. Confirm you have a backup and no competing manager. Native management starts paused so you can review each connection before resuming automation.
+3. **Add one connection.** Verify the share before adding an image. Confirm you have a backup and no competing manager. In the [4.1 candidate](docs/releases/4.1.0.md), new activations maintain enabled automatic connections by default. Pause maintenance to keep monitoring without starting new recovery operations.
 
 **macOS 13 deployment target** · Both ZIPs are ad hoc signed without Developer ID or Apple notarization. Gatekeeper may block launch. Keep it enabled and use a [trusted local build](native/README.md) if needed. DiskImages2 and driver support vary by Mac. Rclone requires a separate executable and configured remote. Check [compatibility](docs/engineering/native-runtime.md#configuration-and-support) for filesystem and Intel coverage.
 

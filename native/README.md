@@ -48,7 +48,7 @@ python3 native/scripts/install-runtime.py status &&
 open "$HOME/Applications/LazyMount.app" --args --open-manager
 ```
 
-The installer checks existing designated requirements, the job definition and pending work. It archives the old bundle and restarts the dedicated service. Check the returned mode, all identities, permissions and remote queue again. If recovery is required, inspect the job and journals first. Keep a single owner and use a matching signed rollback bundle. See [migration and rollback](../docs/engineering/native-runtime.md#migration-and-rollback).
+The installer checks existing designated requirements, the job definition and pending work. Starting with Build 22, the signed candidate worker must also verify unattended SMB access and the authenticated idle Rclone queue before the installer stops an active agent. A matching certificate alone cannot prove these permissions. If preflight fails on a local build, run `python3 native/scripts/install-runtime.py authorize-upgrade` while logged in at the Mac. It verifies the candidate signature, requests the missing grants through macOS and repeats the checks without interaction. It leaves the running owner untouched. The installed service must independently report an idle queue before upgrade. Keep both bundles and the cache intact. It archives the old bundle and restarts the dedicated service. Check the returned mode, all identities, permissions and remote queue again. If recovery is required, inspect the job and journals first. Keep a single owner and use a matching signed rollback bundle. See [migration and rollback](../docs/engineering/native-runtime.md#migration-and-rollback).
 
 ## Additional checks
 

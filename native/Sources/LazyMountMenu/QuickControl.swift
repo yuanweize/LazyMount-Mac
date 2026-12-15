@@ -88,11 +88,15 @@ struct QuickControl: View {
             HStack(spacing: 12) {
                 if let automatic = model.state.automatic, model.state.service == .active {
                     Button(action: { setAutomatic(!automatic) }) {
-                        Image(systemName: automatic ? "pause.circle" : "play.circle")
+                        let recovering = model.state.rows.contains { $0.mutation != nil && $0.mutation != .normalUnmount }
+                        Label {
+                            if recovering { Text("Recovering") }
+                            else if automatic { Text("Automatic") }
+                            else { Text("Paused") }
+                        } icon: { Image(systemName: automatic ? "pause.circle" : "play.circle") }
                     }
-                    .frame(width: 24, height: 24)
-                    .help(automatic ? "Pause automatic mounting" : "Resume automatic mounting")
-                    .accessibilityLabel(automatic ? "Pause automatic mounting" : "Resume automatic mounting")
+                    .help(automatic ? "Pause connection and recovery" : "Resume connection and recovery")
+                    .accessibilityLabel(automatic ? "Pause connection and recovery" : "Resume connection and recovery")
                 }
                 Button("Storage Manager…", action: openManager)
                     .buttonStyle(.borderedProminent)
@@ -104,7 +108,7 @@ struct QuickControl: View {
             .lineLimit(1).minimumScaleFactor(0.85)
             .frame(height: 50)
         }
-        .frame(width: 374, height: 311)
+        .frame(width: 426, height: 311)
         .buttonStyle(.borderless)
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
         .background { WorkspaceBackdrop(popover: true) }

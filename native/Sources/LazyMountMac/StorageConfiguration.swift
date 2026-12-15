@@ -199,7 +199,7 @@ public struct StorageProfile: Codable, Equatable, Sendable {
             return engine == .diskImages2 && provider == .local && smb == nil && rclone == nil &&
                 (composition == .localDiskImage || composition == .apfsSparsebundle)
         case .rclone:
-            return (engine == .rcloneNFS || engine == .rcloneFUSE) &&
+            return mount.readOnly != true && (engine == .rcloneNFS || engine == .rcloneFUSE) &&
                 rclone?.isValid == true && smb == nil &&
                 (composition == .network || composition == .aggregateRemote || composition == .encryptedRemote)
         }

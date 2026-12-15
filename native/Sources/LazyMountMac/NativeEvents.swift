@@ -5,7 +5,7 @@ import Network
 import AppKit
 
 public enum NativeEvent: String, Hashable, Sendable {
-    case diskChanged, wake, networkChanged, reconcile, manual
+    case diskChanged, wake, networkChanged, reconcile, manual, retryProbe
 }
 
 private final class EventSink: Sendable {

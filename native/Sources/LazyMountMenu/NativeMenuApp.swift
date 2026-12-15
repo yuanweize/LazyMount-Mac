@@ -60,7 +60,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
            let icon = NSImage(contentsOf: url) {
             NSApp.applicationIconImage = icon
         }
+        NSApp.setActivationPolicy(UserDefaults.standard.bool(forKey: "showDock") ? .regular : .accessory)
         installPanel()
+        if !CommandLine.arguments.contains("--interface-fixture") { Releases.shared.schedule() }
         #if DEBUG
         if CommandLine.arguments.contains("--interface-fixture") {
             if CommandLine.arguments.contains("--inspect-ui") {

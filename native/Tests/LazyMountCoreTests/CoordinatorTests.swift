@@ -20,7 +20,7 @@ final class CoordinatorTests: XCTestCase {
     func goodAPFS(uuid value: UUID? = nil) -> Observation {
         Observation(presence: .mounted, filesystem: "apfs", source: "/dev/disk99s1", uuid: value ?? uuid,
                     verifiedImageIdentity: "test-image-identity", probe: .passed, handles: .idle,
-                    dirtyWrites: .idle, filesystemID: FilesystemID(3, 4))
+                    dirtyWrites: .idle, filesystemID: FilesystemID(3, 4), writeProbe: .passed)
     }
     let absent = Observation(presence: .absent, handles: .idle, dirtyWrites: .idle)
     func expect(_ expected: SafetyError, _ operation: () async throws -> Void,
@@ -28,6 +28,34 @@ final class CoordinatorTests: XCTestCase {
         do { try await operation(); XCTFail("Expected \(expected)", file: file, line: line) }
         catch { XCTAssertEqual(error as? SafetyError, expected, file: file, line: line) }
     }
+    func testReadableRcloneWithUnknownQueueIsDegraded() async throws {
+        let coordinator = MountCoordinator(topology: try topology())
+        let state = try await coordinator.observe(cloud, Observation(presence: .mounted, filesystem: "nfs",
+            source: "test-remote", probe: .passed, dirtyWrites: .unknown))
+        XCTAssertEqual(state.health, .degraded)
+    }
+
+    func testRecoveryBindingAndRetryLimit() throws {
+        var image = try XCTUnwrap(topology().mounts[apfs])
+        image.recovery = .init(binding: image, forceDetach: true, repair: true)
+        XCTAssertTrue(image.authorizedRecovery?.forceDetach == true)
+        for (path, pin, readOnly) in [("other", uuid, false), ("test-image-identity", UUID(), false),
+                                      ("test-image-identity", uuid, true)] {
+            var other = MountSpec(id: apfs, backend: .apfsImage, mountPoint: image.mountPoint,
+                                  expectedSource: path, expectedUUID: pin, readOnly: readOnly)
+            other.recovery = image.recovery
+            XCTAssertNil(other.authorizedRecovery)
+        }
+        var schedule = RecoverySchedule()
+        let now = Date()
+        for _ in 0..<3 { schedule.recordRecoveryFailure(now: now, transient: false) }
+        XCTAssertFalse(schedule.permitsAttempt(at: .distantFuture))
+        schedule.reset()
+        for _ in 0..<10 { schedule.recordRecoveryFailure(now: now, transient: true) }
+        XCTAssertFalse(schedule.permitsAttempt(at: now))
+        XCTAssertTrue(schedule.permitsAttempt(at: now.addingTimeInterval(400)))
+    }
+
     func testTopologyRejectsCycleAndUnpinnedIdentity() throws {
         XCTAssertThrowsError(try Topology([
             MountSpec(id: smb, backend: .smb, mountPoint: "/a", expectedSource: "s", dependencies: [apfs]),
@@ -64,6 +92,24 @@ final class CoordinatorTests: XCTestCase {
             await expect(.unsafePresence(cloud)) { _ = try await c.reserve(self.cloud, .mount) }
         }
     }
+    func testMissingBackingCanReturnUnderPinnedImageOnly() async throws {
+        let path = "/Volumes/test-nas/test.sparsebundle"
+        let parent = try XCTUnwrap(topology().mounts[smb])
+        let image = MountSpec(id: apfs, backend: .apfsImage, mountPoint: "/Volumes/image",
+                              expectedSource: path, expectedUUID: uuid, dependencies: [smb])
+        let c = MountCoordinator(topology: try Topology([parent, image]))
+        _ = try await c.observe(smb, absent)
+        func residual(_ pin: UUID) -> Observation {
+            Observation(presence: .mounted, filesystem: "apfs", uuid: pin, verifiedImageIdentity: path,
+                        handles: .idle, dirtyWrites: .idle, failure: .staleHandle,
+                        filesystemID: FilesystemID(3, 4), backendVersion: "DiskImages2")
+        }
+        _ = try await c.observe(apfs, residual(UUID()))
+        await expect(.dependentNotAbsent(apfs)) { _ = try await c.reserve(self.smb, .mount) }
+        _ = try await c.observe(apfs, residual(uuid))
+        _ = try await c.reserve(smb, .mount)
+    }
+
     func testParentUnmountBlockedByMountedImage() async throws {
         let c = MountCoordinator(topology: try topology())
         _ = try await c.observe(smb, goodSMB())
@@ -137,7 +183,13 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertEqual(missing.health, .blocked)
         let valid = try await c.observe(apfs, Observation(presence: .mounted, filesystem: "apfs",
             source: "/dev/disk72s1", uuid: uuid, verifiedImageIdentity: "test-image-identity", probe: .passed))
-        XCTAssertEqual(valid.health, .healthy)
+        XCTAssertEqual(valid.health, .degraded)
+        let failed = try await c.observe(apfs, Observation(presence: .mounted, filesystem: "apfs",
+            uuid: uuid, verifiedImageIdentity: "test-image-identity", probe: .passed,
+            failure: .invalidArgument, filesystemID: FilesystemID(3, 4), writeProbe: .failed))
+        XCTAssertEqual(failed.health, .blocked)
+        XCTAssertEqual(failed.observation.writeBack, .unknown)
+        XCTAssertEqual(goodAPFS().writeBack, .unknown)
     }
     func testUnknownDirtyStateCannotMount() async throws {
         let c = MountCoordinator(topology: try topology())

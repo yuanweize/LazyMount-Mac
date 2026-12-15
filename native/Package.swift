@@ -28,7 +28,7 @@ let package = Package(
         .executableTarget(name: "LazyMountIO", dependencies: ["LazyMountMac"]),
         .testTarget(name: "LazyMountMenuTests", dependencies: ["LazyMountMenu"]),
         .testTarget(name: "LazyMountCoreTests", dependencies: ["LazyMountCore"]),
-        .testTarget(name: "LazyMountMacTests", dependencies: ["LazyMountMac"]),
+        .testTarget(name: "LazyMountMacTests", dependencies: ["LazyMountMac", "LazyMountRuntime", "LazyMountIPC"]),
         .testTarget(name: "LazyMountRuntimeTests", dependencies: ["LazyMountRuntime", "LazyMountMac", "LazyMountIPC"]),
         .testTarget(name: "LazyMountIPCTests", dependencies: ["LazyMountIPC"])
     ]

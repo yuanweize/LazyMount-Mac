@@ -61,6 +61,8 @@ public actor StorageMonitor {
     private var probes = [MountID: ProbeRun]()
     private var probeTasks = [MountID: Task<Void, Never>]()
     private var queued = Set<MountID>()
+    private var sessions = [MountID: UInt64]()
+    private var suspendedWrites = [MountID: FailureKind]()
     private var lastProbe = [MountID: ContinuousClock.Instant]()
     private var currentInventory: InventorySnapshot?
     private var currentEvents = [String]()
@@ -129,15 +131,22 @@ public actor StorageMonitor {
                 let inventoryChanged = old != new
                 let interval = min(60, configuration.profile(for: spec.id)?.checkIntervalSeconds ?? 60)
                 let due = lastProbe[spec.id].map { $0.duration(to: .now) >= .seconds(interval) } ?? true
-                let retryRemote = batch.contains(.wake) ||
-                    (batch.contains(.networkChanged) && spec.backend != .apfsImage)
-                if inventoryChanged || batch.contains(.wake) {
+                let backingChanged = specs.contains { parent in
+                    spec.dependencies.contains(parent.id) &&
+                    previous?.mounts.filter { $0.mountPoint == parent.mountPoint } !=
+                        currentInventory?.mounts.filter { $0.mountPoint == parent.mountPoint }
+                }
+                let retryRemote = batch.contains(.wake) || batch.contains(.networkChanged) || backingChanged
+                if due || retryRemote || batch.contains(.retryProbe) || inventoryChanged {
+                    suspendedWrites.removeValue(forKey: spec.id)
+                }
+                if inventoryChanged || retryRemote {
                     if probes[spec.id] != nil { probes[spec.id]?.superseded = true }
                     if lastProbe[spec.id] != nil {
                         _ = try? await coordinator.observe(spec.id, Observation(presence: .unknown))
                     }
                 }
-                if inventoryChanged || retryRemote || due || batch.contains(.manual) {
+                if inventoryChanged || retryRemote || due || batch.contains(.manual) || batch.contains(.retryProbe) {
                     if probes[spec.id] == nil || probes[spec.id]?.superseded == true {
                         queued.insert(spec.id)
                     }
@@ -171,9 +180,15 @@ public actor StorageMonitor {
         guard !stopped else { return }
         if let backend {
             let result: Observation?
-            if let provider = backend as? ProductionMountBackend { result = try? await provider.monitor(spec.id) }
+            if let provider = backend as? ProductionMountBackend {
+                result = try? await provider.monitor(spec.id, allowWrite: suspendedWrites[spec.id] == nil)
+            }
             else { result = try? await backend.observe(spec.id) }
-            let observation = result ?? Observation(presence: .unknown, failure: .unknown)
+            var observation = result ?? Observation(presence: .unknown, failure: .unknown)
+            if let cause = suspendedWrites[spec.id], observation.presence == .mounted, observation.failure == .none {
+                // A fresh read cannot clear a prior failed write. No old timestamps or identities are reused.
+                observation = observation.holdingWriteFailure(cause)
+            }
             await complete(spec, run: run, observation: observation)
             return
         }
@@ -203,8 +218,24 @@ public actor StorageMonitor {
         guard let probe = probes[spec.id], probe.id == run.id else { return }
         probes.removeValue(forKey: spec.id)
         probeTasks.removeValue(forKey: spec.id)
+        if !probe.superseded && spec.backend == .apfsImage && (observation.writeProbe == .failed ||
+            [.timeout, .staleHandle, .io, .invalidArgument, .capacity].contains(observation.failure)) {
+            suspendedWrites[spec.id] = observation.failure
+        }
         if !probe.timedOut, !probe.superseded {
-            _ = try? await coordinator.observe(run.ticket, observation)
+            if (try? await coordinator.observe(run.ticket, observation)) != nil, spec.backend == .smb {
+                let prior = sessions[spec.id]
+                sessions[spec.id] = observation.smbReconnectCount
+                if (prior != nil && prior != observation.smbReconnectCount) || observation.smbReconnectCount == nil ||
+                    observation.presence != .mounted || observation.failure != .none || observation.probe != .passed {
+                    for image in specs where image.backend == .apfsImage && image.dependencies.contains(spec.id) {
+                        suspendedWrites.removeValue(forKey: image.id)
+                        probes[image.id]?.superseded = true
+                        queued.insert(image.id)
+                        _ = try? await coordinator.observe(image.id, Observation(presence: .unknown))
+                    }
+                }
+            }
         }
         await launchProbes()
         await publishCurrent()

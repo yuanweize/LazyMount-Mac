@@ -50,12 +50,17 @@ public struct RuntimeActivity: Codable, Sendable, Identifiable {
     public let timestamp: Date
     public let mount: MountID?
     public let message: String
+    public let automatic: Bool?
+    public let cause: FailureKind?
 
-    public init(id: UUID = UUID(), timestamp: Date = Date(), mount: MountID?, message: String) {
+    public init(id: UUID = UUID(), timestamp: Date = Date(), mount: MountID?, message: String,
+                automatic: Bool? = nil, cause: FailureKind? = nil) {
         self.id = id
         self.timestamp = timestamp
         self.mount = mount
         self.message = message
+        self.automatic = automatic
+        self.cause = cause
     }
 }
 

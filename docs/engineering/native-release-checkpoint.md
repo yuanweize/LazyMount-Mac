@@ -1,5 +1,13 @@
 # LazyMount distribution record
 
+## 4.1.0 · Build 23 · candidate · 2026-12-15
+
+[Release notes](../releases/4.1.0.md) · [Recovery handoff](native-implementation-handoff.md#recovery-acceptance--2026-12-15)
+
+- Local Apple silicon validation passed 90 of 93 Swift cases with three conditional skips. The three fixtures passed separately with isolated Samba, a protected Rclone endpoint and a synthetic Keychain item. All 14 Python tests passed. Packaged IPC included paused restart, revision checks and rejection of unauthorized mutations. Nine languages passed compiler extraction with 386 entries including 15 invariants.
+- The [Samba fixture](../../native/Tests/LazyMountMacTests/DiskImageSambaTests.swift) used a real detached image with synthetic blocked journals and a simulated mounted EINVAL with one simulated ordinary release refusal. Runtime startup and retry completed a real attach, normal eject and remount. One client drop and two Samba container restarts each produced automatic operations on both mounts and verified reads. Final 4096-byte SHA-256 `f965b526538d757ca2d6114af6517c57cbcb3650b71d8cfb92046a04ef2f566b`. Runtime test elapsed 72.153 s. The harness supplied inventory events. Rclone v1.72.1 replayed a queued 4096-byte WebDAV write in 8.172 s.
+- The installed intermediate Build 21 settled an interrupted journal and passed a requested remount and workspace checks. Background Keychain access failed on this installation even though the previous worker retained access. The [installer](../../native/scripts/install-runtime.py) now rejects this condition before stopping the owner. Production acceptance, unattended authentication, UI update and rollback, physical host restart, actual sleep, force and modifying repair remain open. No tag or public binaries for this candidate.
+
 ## 4.0.0 · Build 19
 
 [Release](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0) · [Notes](../releases/4.0.0.md) · [Build manifest](build-19.json) · [SHA256SUMS](https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.0.0/SHA256SUMS) · [Tag CI](https://github.com/yuanweize/LazyMount-Mac/actions/runs/49331518596)
@@ -59,3 +67,16 @@ One host during status polling. Memory is physical footprint, distinct from RSS.
 Public packages are ad hoc signed. Developer ID, notarization, clean installation and removal, real reboot, physical outage, extended soak and Intel desktop and storage acceptance remain open. Keep independent backups and the installed signing identity. No production outage or forced unmount is part of this release procedure.
 
 The private baseline through cb12faf remains archived separately from the public native snapshot. Keep original sessions, diagnostics, migration records, identifiable screenshots, historical archive hashes and rollback copies private.
+
+## 4.0.1 · Build 20 · local candidate · 2026-12-15
+
+**Production acceptance blocked.** Built from the working tree based on 73625bd. The installed Build 19 still reported all mounts healthy alongside an unresolved ordinary unmount. Its read checks did not cover failed directory creation. Preserve the journal and single owner. The [installer idle check](../../native/scripts/install-runtime.py) excludes this state. No install, publication, service restart or live outage test.
+
+| Check | Local evidence |
+| --- | --- |
+| Native suite | 85 passed, 3 skipped, 0 failed across 88 tests. Enabled disposable APFS creation and worker, pinned Rclone and catalog. The Samba and Rclone status skips passed in separate runs. The synthetic login Keychain fixture remains untested. Python suite passed 11 of 11. |
+| Real share | A separate DiskImages2 fixture passed two rounds across ordinary detach and reattach. Directory creation, rename, chmod, symlink, xattr, flock, fsync, Git, SQLite and readback matched. The fixture was removed. The affected volume remains unverified. |
+| Fault injection | The [isolated Samba fixture](../../native/scripts/test-samba-apfs.py) passed three publication interruption checks, simulated wake, mounted client disconnection, confirmed loss of both mounts, fixture-driven NetFS reconnection and UUID-pinned reattachment. After another ordinary remount the 4096-byte SHA-256 matched. Three successive runs passed. Protected Rclone status and interrupted WebDAV replay passed with the queue returning to zero. |
+| Release build | Local arm64 ZIP SHA-256 `be0b44690c43cfcbf4ff43f3f3bdcf8ae8584db4c165c3df54ade16e738b326d`. Sidecar, extracted 4.0.1 (20), deep strict signature and six signing identities matched expectations. Nine language tables passed with 361 keys, 14 invariant and 347 translated per additional locale. Packaged observe-only IPC and journal restart passed on temporary state. |
+
+Outstanding gates include offline consistency and workload checks, an idle production upgrade with ownership and UI verification, physical sleep/wake on an isolated host, autonomous reconnection under fault, longer soak and public distribution checks. Test evidence is local to this candidate. See the [implementation handoff](native-implementation-handoff.md) for recovery boundaries.

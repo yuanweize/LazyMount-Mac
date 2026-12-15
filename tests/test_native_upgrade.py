@@ -1,6 +1,8 @@
 """No launchd operations, credentials or installed files."""
 import importlib.util
 from pathlib import Path
+import tempfile
+import zipfile
 import unittest
 from unittest.mock import patch
 
@@ -11,6 +13,69 @@ spec.loader.exec_module(installer)
 
 
 class UpgradeTests(unittest.TestCase):
+    def test_updates_reject_escape_and_symlinks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("LazyMount.app/../outside", "/tmp/outside", "Other.app/data", "LazyMount.app/link"):
+                with zipfile.ZipFile(root / "package.zip", "w") as package:
+                    entry = zipfile.ZipInfo(name)
+                    if name.endswith("link"):
+                        entry.external_attr = 0o120777 << 16
+                    package.writestr(entry, "data")
+                with self.assertRaises(installer.InstallerError):
+                    installer.unpack_update(root / "package.zip", root)
+
+    def test_update_swap_preserves_previous_and_rolls_back(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(installer, "check_update"):
+            home = Path(folder)
+            app = home / "Applications/LazyMount.app"
+            app.mkdir(parents=True)
+            (app / "version").write_text("old")
+            stage = home / "new.app"
+            stage.mkdir()
+            (stage / "version").write_text("new")
+            receipt = app.parent / ".lazymount-rollback"
+            installer.swap(home, stage, receipt, False)
+            self.assertEqual((app / "version").read_text(), "new")
+            installer.swap(home, app.parent / receipt.read_text() / "Previous.app", receipt, True)
+            self.assertEqual((app / "version").read_text(), "old")
+            self.assertFalse(receipt.exists())
+
+    def test_candidate_preflight_requires_actual_access_and_idle(self):
+        import json
+        from subprocess import CompletedProcess
+        with tempfile.TemporaryDirectory() as folder, patch.object(installer.subprocess, "run") as run:
+            home = Path(folder)
+            state = home / "Library/Application Support/LazyMount Native"
+            state.mkdir(parents=True)
+            mounts = [dict(id=dict(rawValue=k), backend=k) for k in ("smb", "rclone")]
+            (state / "config.json").write_text(json.dumps(dict(mounts=mounts,
+                profiles={k: dict(enabled=True) for k in ("smb", "rclone")})))
+            def reply(**values):
+                return CompletedProcess([], 0, json.dumps(values).encode())
+            good = reply(production={})
+            queue = dict(queued=0, uploads=0, errors=0, cacheFull=False)
+            sample = dict(dirtyWrites="idle", presence="mounted", failure="none", transfers=queue)
+            run.side_effect = [good, reply(observation=sample)]
+            installer.verify_candidate_access(home, home)
+            denied = reply(production=dict(error="authenticationUnavailable"))
+            run.reset_mock()
+            run.side_effect = [denied, good, good, denied, good, reply(observation=sample)]
+            installer.verify_candidate_access(home, home, authorize=True)
+            self.assertEqual([next(iter(json.loads(call.kwargs["input"]))) for call in run.call_args_list],
+                             ["credentialAvailability", "authorizeExisting", "credentialAvailability",
+                              "credentialAvailability", "authorizeExisting", "productionRead"])
+            run.side_effect = [denied, good, denied]
+            with self.assertRaises(installer.InstallerError):
+                installer.verify_candidate_access(home, home, authorize=True)
+            for answers in ([reply(production=dict(error="authenticationUnavailable"))],
+                            [good, reply(observation={**sample, "transfers": None})],
+                            [good, reply(observation={**sample, "dirtyWrites": "unknown"})],
+                            [good, reply(observation={**sample, "transfers": {**queue, "queued": 1}})]):
+                run.side_effect = answers
+                with self.assertRaises(installer.InstallerError):
+                    installer.verify_candidate_access(home, home)
+
     def test_idle_only(self):
         queue = dict(uploads=0, queued=0, errors=0, cacheFull=False)
         check = dict(pending="idle", transfers=queue)

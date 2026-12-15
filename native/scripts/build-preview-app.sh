@@ -82,6 +82,7 @@ libsmb2, Copyright 2016 Ronnie Sahlberg, 2017 Primary Data Inc. and contributors
 https://github.com/sahlberg/libsmb2/tree/aedafb2c8742c83188e27841e270fdaad6035d41
 See the accompanying license texts and the individual source file headers.
 NOTICE
+/usr/bin/install -m 0644 scripts/install-runtime.py "$APP/Contents/Resources/install-runtime.py"
 cp Resources/MenuTemplate.svg "$APP/Contents/Resources/"
 /usr/bin/xcrun xcstringstool compile --language en --language zh-Hans --language zh-Hant --language cs --language de --language fr --language es --language ja --language ko \
     --output-directory "$APP/Contents/Resources" Resources/Localizable.xcstrings

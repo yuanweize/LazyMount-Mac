@@ -18,7 +18,17 @@
 1. Download your architecture's ZIP and SHA256SUMS from the [same release](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0). Run `shasum -a 256 LazyMount-*.zip` and compare the entire digest with the line for that filename. This checks file integrity. Both archives use ad hoc signing without Developer ID or Apple notarization. Keep Gatekeeper enabled. If macOS blocks launch, use a trusted local build.
 2. On a clean account, unpack once into `~/Applications`. Keep the app there. Open it and choose **Storage Manager → Settings → General → Set Up Storage**. If an older installation appears, follow the migration section below.
 3. Choose **Enable Background Service** and grant Login Items approval if prompted. Wait for the service to report its state. The bundled service uses macOS Service Management. Never register the separate developer LaunchAgent alongside it.
-4. Review the paths and identity of each connection. During observation the service can inspect storage without taking management control. Only on a fresh machine with no competing writer, choose **Enable Native Storage Management**. The first activation starts paused. Enable the connections you want, then resume automatic mounting.
+4. Review the paths and identity of each connection. During observation the service can inspect storage without taking management control. Only on a fresh machine with no competing writer, choose **Enable Native Storage Management**. In 4.0.0 the first activation starts paused. Enable the connections you want, then resume automatic mounting.
+
+## Automatic maintenance in the [4.1 candidate](releases/4.1.0.md)
+
+New activations maintain enabled automatic connections. Existing pause and manual disconnect choices persist. Pause stops new automatic connections and recovery while monitoring continues. Quitting the UI leaves the service running.
+
+After a network or wake event the service rechecks the SMB session and its image. A writable APFS volume must pass directory creation, exclusive file write, sync, reopen, readback and cleanup. Remote persistence remains unknown. A stale image can be ejected normally and attached again once the backing share is usable. The service rechecks the UUID. It waits for clients and backs off on transient failures.
+
+Recovery settings offer two independent permissions for a specific image. Forced detach can lose outstanding writes. It applies only after normal eject fails on a confirmed unhealthy binding and safety checks pass. Offline repair can change data. Keep a recovery point before enabling it. An unsuccessful mount triggers an offline check. A timeout, live verification or capacity error cannot authorize repair. Neither option is required for routine reconnection.
+
+Updates checks GitHub releases. A compatible dedicated installation can stage an archive or select its previous app. Public ad hoc ZIPs cannot replace an installation pinned to a signing certificate. Verify unattended access in Security for SMB and Rclone. Keep the existing app and cache if the candidate fails preflight.
 
 ## Read the status
 
@@ -56,7 +66,7 @@ For the bundled service, disable its background item in macOS Login Items after 
 
 **Why is the queue unknown?** The protected endpoint, process or VFS could not be attributed. Leave writes and cache intact. An unknown queue cannot establish safe removal.
 
-**Can I repair a sparsebundle automatically?** LazyMount does not perform modifying repairs. Stop writers, protect the backing copy and investigate offline.
+**Can I repair a sparsebundle automatically?** 4.0.0 leaves modifying repairs to the operator. See the separate opt-in policy above for 4.1. Stop writers, protect the backing copy and investigate offline.
 
 **Why did an upgrade stop?** Check for an open menu app, a changed signing requirement, pending operations, errors or missing write-back evidence. Resolve the cause and retry with the original identity.
 

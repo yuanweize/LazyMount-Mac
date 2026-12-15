@@ -5,7 +5,7 @@ public enum ProductionBackendError: String, Codable, Error, Sendable {
     case writerBusy, unauthorized, configurationChanged, unsupported, unsafeTarget
     case identityChanged, dependencyChanged, busy, pendingWrites, unsuccessful
     case operationRecoveryRequired, invalidReply, authenticationUnavailable
-    case transportUnavailable, permissionDenied, capacityExceeded
+    case transportUnavailable, permissionDenied, capacityExceeded, offlineCheckFailed, repairFailed, ordinaryReleaseFailed, releaseFailed
 }
 
 struct WriterProof: Codable, Equatable, Sendable {

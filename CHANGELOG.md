@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.1.0 · Build 23 · candidate
+
+[Recovery and upgrade notes](docs/releases/4.1.0.md)
+
+- Recover pinned but unusable APFS attachments after SMB reconnect and reconcile interrupted operations from live state.
+- Check client writes, make escalation opt-in per image and retain pause across restarts.
+- Add process diagnostics, login and service controls, release checks and signed update preflight. Degrade Rclone when its queue cannot be verified.
+
 ## 4.0.0 · Build 19 · 2026-12-14
 
 [Release notes](docs/releases/4.0.0.md) · [Downloads](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0) · [Upgrade guide](docs/index.md#migrate-or-upgrade)

@@ -9,6 +9,13 @@ final class SafetyGateTests: XCTestCase {
     let nas = MountID("nas"), image = MountID("image")
     let uuid = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
 
+    func testReleaseOrdering() {
+        XCTAssertTrue(Releases.newer("v4.10.0", than: "4.9.9"))
+        for tag in ["4.2.0", "v4.0.0", "v4.1.0", "v4.01.1", "v4.2.0-rc", "v5.0.0/other"] {
+            XCTAssertFalse(Releases.newer(tag, than: "4.1.0"))
+        }
+    }
+
     private func rows(nas nasObservation: Observation, image imageObservation: Observation,
                       age: TimeInterval = 1) -> [VolumeRow] {
         let specs = [
@@ -35,6 +42,24 @@ final class SafetyGateTests: XCTestCase {
                     dirtyWrites: writes, filesystemID: FilesystemID(3, 4))
     }
     private let absent = Observation(presence: .absent, handles: .idle, dirtyWrites: .idle)
+
+    func testUnresolvedJournalOverridesMutationAndOldHealthySnapshot() throws {
+        let existing = rows(nas: smb(), image: apfs(), age: 120)[1]
+        let previous = try XCTUnwrap(existing.snapshot)
+        let row = VolumeRow(spec: existing.spec, name: "test", enabled: true, engine: "test",
+                            snapshot: previous.requiringRecovery(), operationID: UUID(), mutation: .normalUnmount)
+        XCTAssertEqual(row.health, .blocked)
+        XCTAssertEqual(row.status, "Recovery required")
+        XCTAssertNil(row.finderURL)
+        XCTAssertFalse(row.permits(.normalRemount))
+        XCTAssertEqual(row.snapshot?.observedAt, previous.observedAt)
+    }
+
+    func testLegacyReadCannotOpenWritableImage() {
+        let imageRow = rows(nas: smb(), image: apfs())[1]
+        XCTAssertEqual(imageRow.health, .degraded)
+        XCTAssertNil(imageRow.finderURL)
+    }
 
     func testDependentVolumeHoldsItsBackingStorage() {
         let r = rows(nas: smb(), image: apfs())

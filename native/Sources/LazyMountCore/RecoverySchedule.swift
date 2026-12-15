@@ -23,5 +23,15 @@ public struct RecoverySchedule: Codable, Sendable {
         }
     }
 
+    public var nextRetry: Date? { requiresAction ? nil : retryAt }
+
+    public mutating func recordRecoveryFailure(now: Date, transient: Bool) {
+        if !transient && failures >= 2 {
+            requiresAction = true
+            return
+        }
+        recordFailure(.transport, now: now, cooldown: 300, jitter: Double.random(in: 0...0.2))
+    }
+
     public mutating func reset() { self = Self() }
 }

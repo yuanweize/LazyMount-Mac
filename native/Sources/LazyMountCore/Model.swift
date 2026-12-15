@@ -17,11 +17,35 @@ public struct MountSpec: Codable, Sendable, Equatable {
     public let expectedSource: String?
     public let expectedUUID: UUID?
     public let dependencies: Set<MountID>
+    public let readOnly: Bool?
+    public var recovery: ImageRecovery?
+
+    public struct ImageRecovery: Codable, Sendable, Equatable {
+        public let source: String
+        public let volume: UUID
+        public let forceDetach: Bool
+        public let repair: Bool
+
+        public init?(binding: MountSpec, forceDetach: Bool, repair: Bool) {
+            guard binding.backend == .apfsImage, binding.readOnly != true,
+                  let source = binding.expectedSource, let volume = binding.expectedUUID else { return nil }
+            self.source = source
+            self.volume = volume
+            self.forceDetach = forceDetach
+            self.repair = repair
+        }
+    }
+
+    public var authorizedRecovery: ImageRecovery? {
+        guard backend == .apfsImage, readOnly != true, let recovery,
+              recovery.volume == expectedUUID, recovery.source == expectedSource else { return nil }
+        return recovery
+    }
     public init(id: MountID, backend: Backend, mountPoint: String, expectedSource: String? = nil,
-                expectedUUID: UUID? = nil, dependencies: Set<MountID> = []) {
+                expectedUUID: UUID? = nil, dependencies: Set<MountID> = [], readOnly: Bool? = nil) {
         self.id = id; self.backend = backend; self.mountPoint = mountPoint
         self.expectedSource = expectedSource; self.expectedUUID = expectedUUID
-        self.dependencies = dependencies
+        self.dependencies = dependencies; self.readOnly = readOnly
     }
     public var allowedFileSystems: Set<String> {
         switch backend {
@@ -128,7 +152,7 @@ public enum Health: String, Codable, Sendable {
     case unknown, healthy, degraded, offline, blocked, recovering
 }
 public enum FailureKind: String, Codable, Sendable {
-    case none, transport, permission, capacity, syncUnsupported, timeout, busy, identityMismatch, corruption, unknown
+    case none, recoveryRequired, invalidArgument, io, staleHandle, transport, permission, capacity, syncUnsupported, timeout, busy, identityMismatch, corruption, unknown
 }
 public struct Observation: Codable, Sendable, Equatable {
     public let presence: Presence
@@ -141,20 +165,57 @@ public struct Observation: Codable, Sendable, Equatable {
     public let capacity: VolumeCapacity?
     public let transfers: TransferSnapshot?
     public let probe: Probe
+    /// Client-side evidence only. A successful fsync does not attest server durability.
+    public internal(set) var writeProbe: Probe?
+    public var writeBack: Probe { .unknown }
     public let handles: Activity
     public let dirtyWrites: Activity
-    public let failure: FailureKind
+    public private(set) var failure: FailureKind
+    public var smbReconnectCount: UInt64?
+
+    public func resumableAttachment(_ spec: MountSpec) -> Bool {
+        spec.backend == .apfsImage && presence == .unknown && failure == .busy &&
+            backendVersion == "DiskImages2" && uuid == spec.expectedUUID && uuid != nil &&
+            verifiedImageIdentity == spec.expectedSource && verifiedImageIdentity != nil &&
+            handles == .idle && dirtyWrites == .idle
+    }
+
+    /// Adding an absent share cannot detach its child. Permit this one direction
+    /// when DiskImages2 still owns exactly the pinned, dependent image.
+    public func permitsBackingMount(_ share: MountSpec, image: MountSpec) -> Bool {
+        guard share.backend == .smb, image.backend == .apfsImage,
+              image.dependencies.contains(share.id), image.expectedUUID != nil,
+              image.expectedSource?.hasPrefix(share.mountPoint + "/") == true,
+              backendVersion == "DiskImages2", dirtyWrites == .idle else { return false }
+        return resumableAttachment(image) ||
+            (MountCoordinator.identityMatches(image, self) && filesystemID != nil &&
+             (failure == .none || recoverableImage(image) || failure == .transport))
+    }
+
+    public func recoverableImage(_ spec: MountSpec) -> Bool {
+        spec.backend == .apfsImage && spec.readOnly != true && backendVersion == "DiskImages2" &&
+            MountCoordinator.identityMatches(spec, self) && filesystemID != nil &&
+            [.invalidArgument, .io, .staleHandle].contains(failure)
+    }
+
+    public func holdingWriteFailure(_ cause: FailureKind) -> Self {
+        var copy = self
+        copy.failure = cause
+        copy.writeProbe = nil
+        return copy
+    }
     public init(presence: Presence, filesystem: String? = nil, source: String? = nil, uuid: UUID? = nil,
                 verifiedImageIdentity: String? = nil, probe: Probe = .unknown, handles: Activity = .unknown, dirtyWrites: Activity = .unknown,
                 failure: FailureKind = .none, filesystemID: FilesystemID? = nil,
                 backendVersion: String? = nil, capacity: VolumeCapacity? = nil,
-                transfers: TransferSnapshot? = nil) {
+                transfers: TransferSnapshot? = nil, writeProbe: Probe? = nil) {
         self.presence = presence; self.filesystem = filesystem; self.source = source; self.uuid = uuid
         self.verifiedImageIdentity = verifiedImageIdentity
         self.filesystemID = filesystemID
         self.backendVersion = backendVersion
         self.capacity = capacity
         self.transfers = transfers
+        self.writeProbe = writeProbe
         self.probe = probe; self.handles = handles; self.dirtyWrites = dirtyWrites; self.failure = failure
     }
 }
@@ -197,4 +258,15 @@ public struct MountSnapshot: Codable, Sendable, Equatable {
     public let revision: UInt64
     public let observedAt: Date
     public let reason: String
+
+    public static func pendingRecovery(_ id: MountID) -> Self {
+        Self(id: id, health: .blocked, observation: Observation(presence: .unknown, failure: .recoveryRequired),
+             revision: 0, observedAt: .distantPast, reason: "Recovery required. Pending operation has no observation.")
+    }
+
+    public func requiringRecovery() -> Self {
+        let evidence = observation.holdingWriteFailure(.recoveryRequired)
+        return Self(id: id, health: .blocked, observation: evidence, revision: revision,
+                    observedAt: observedAt, reason: "Recovery required. Stop writes and verify the pending operation offline.")
+    }
 }

@@ -30,6 +30,25 @@ final class FreshActivationTests: XCTestCase {
         return root
     }
 
+    @MainActor
+    func testPendingUnmountBlocksStatusEvenBeforeFirstSample() async throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let id = MountID("fixture")
+        let operation = RuntimeOperation(mount: id, mutation: .normalUnmount, manual: true)
+        let file = RuntimeJournalFile(directory: root)
+        var journal = try file.load()
+        journal.pending.append(operation)
+        try file.save(journal)
+        let runtime = try StorageRuntime(directory: root, authorityProvider: nil)
+        let status = await runtime.request(.status).status
+        XCTAssertEqual(status?.activeOperations.first?.id, operation.id)
+        XCTAssertEqual(status?.mounts.first?.health, .blocked)
+        XCTAssertEqual(status?.mounts.first?.observation.failure, .recoveryRequired)
+        XCTAssertEqual(try file.load().pending.first?.id, operation.id)
+        await runtime.shutdown()
+    }
+
     func testPreActivationJournalDefaultsToObserve() throws {
         let data = Data(#"{"schema":1,"automatic":true,"suppressed":[],"pending":[],"activity":[]}"#.utf8)
         let journal = try JSONDecoder().decode(RuntimeJournal.self, from: data)
@@ -85,7 +104,9 @@ final class FreshActivationTests: XCTestCase {
             XCTAssertEqual(try RuntimeJournalFile(directory: root).load().activationRevision, revision)
             let status = await runtime.request(.status).status
             XCTAssertEqual(status?.mode, .active)
-            XCTAssertEqual(status?.automaticMounting, false)
+            XCTAssertEqual(status?.automaticMounting, true)
+            let paused = await runtime.request(.setAutomaticMounting(false))
+            XCTAssertNil(paused.error)
             XCTAssertThrowsError(try provider())
             let stale = await runtime.request(.activateFreshInstallation(expectedRevision: empty))
             XCTAssertNotNil(stale.error)

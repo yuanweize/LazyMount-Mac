@@ -19,7 +19,7 @@ private actor ObservationFlight {
 
     init(worker: WorkerProcess) { self.worker = worker }
 
-    func acquire(_ request: ProductionRead) async -> Observation? {
+    func acquire(_ request: ProductionRead, authority: ProductionAuthority? = nil) async -> Observation? {
         await withCheckedContinuation { waiter in
             if var current = flights[request.id] {
                 if current.timedOut {
@@ -30,7 +30,7 @@ private actor ObservationFlight {
                 }
                 return
             }
-            flights[request.id] = Flight(callbacks: [waiter], task: Task { await consume(request) })
+            flights[request.id] = Flight(callbacks: [waiter], task: Task { await consume(request, authority: authority) })
         }
     }
 
@@ -38,8 +38,8 @@ private actor ObservationFlight {
         flights.values.forEach { $0.task?.cancel() }
     }
 
-    private func consume(_ request: ProductionRead) async {
-        for await event in worker.run(IORequest.productionRead(request), timeout: .seconds(8), reply: IOReply.self) {
+    private func consume(_ request: ProductionRead, authority: ProductionAuthority?) async {
+        for await event in worker.run(IORequest.productionRead(request), timeout: .seconds(8), reply: IOReply.self, authority: authority) {
             switch event {
             case .timedOut:
                 guard var current = flights[request.id] else { continue }
@@ -122,22 +122,30 @@ public struct ProductionMountBackend: MountOperationBackend {
         try await observe(id, inspectHandles: true)
     }
 
-    func monitor(_ id: MountID) async throws -> Observation {
-        try await observe(id, inspectHandles: false)
+    func monitor(_ id: MountID, allowWrite: Bool = true) async throws -> Observation {
+        try await observe(id, inspectHandles: false, allowWrite: allowWrite)
     }
 
-    private func observe(_ id: MountID, inspectHandles: Bool) async throws -> Observation {
+    private func observe(_ id: MountID, inspectHandles: Bool, allowWrite: Bool = false) async throws -> Observation {
         guard configuration.mounts.contains(where: { $0.id == id }) else { throw SafetyError.unknownMount }
+        let probeOwner = allowWrite && !inspectHandles && configuration.mounts.contains {
+            $0.id == id && $0.backend == .apfsImage && $0.readOnly != true
+        } && configuration.profile(for: id)?.enabled == true ? authority : nil
         let request = ProductionRead(id: id, revision: try version(), directory: stateDirectory.path,
-                                     inspectHandles: inspectHandles)
+                                     inspectHandles: inspectHandles, writer: probeOwner?.writerProof,
+                                     probeDeadline: ProcessInfo.processInfo.systemUptime + 8)
         let flight = inspectHandles ? reads : monitorReads
-        guard let value = await flight.acquire(request) else { throw ProductionBackendError.configurationChanged }
+        guard let value = await flight.acquire(request, authority: probeOwner) else { throw ProductionBackendError.configurationChanged }
         return value
     }
 
     public func stopObservations() async {
         await reads.stop()
         await monitorReads.stop()
+    }
+
+    public func interrupted(_ id: MountID) throws -> (UUID, Mutation)? {
+        try ProductionWorker.interrupted(id, state: stateDirectory, revision: version())
     }
 
     public func execute(_ lease: OperationLease, expected: Observation) -> AsyncStream<MutationProgress> {
@@ -147,19 +155,26 @@ public struct ProductionMountBackend: MountOperationBackend {
                 stream.finish()
                 return
             }
-            let request: ProductionMutation
+            let timeout = configuration.mounts.first { $0.id == lease.mount }?.backend == .apfsImage ? 120 : 20
+            var request: ProductionMutation
             do {
-                let read = ProductionRead(id: lease.mount, revision: try version(), directory: stateDirectory.path)
+                let read = ProductionRead(id: lease.mount, revision: try version(), directory: stateDirectory.path,
+                                          probeDeadline: ProcessInfo.processInfo.systemUptime + Double(timeout))
                 request = ProductionMutation(read: read, operation: lease.mutation.rawValue, operationID: lease.id,
                                              expectedID: expected.filesystemID, writer: authority.writerProof)
+                #if DEBUG
+                if authority.writerProof.disposable {
+                    request.fixture = ProcessInfo.processInfo.environment["LAZYMOUNT_SAMBA_FIXTURE_PASSWORD"]
+                }
+                #endif
             } catch {
                 stream.yield(.exited(.failure(error)))
                 stream.finish()
                 return
             }
-            Task {
+            Task { [request] in
                 // A long or cancelled UI request has no effect on this worker.
-                for await event in worker.run(IORequest.productionMutation(request), timeout: .seconds(20),
+                for await event in worker.run(IORequest.productionMutation(request), timeout: .seconds(timeout),
                                               reply: IOReply.self, authority: authority) {
                     switch event {
                     case .timedOut:
@@ -172,6 +187,7 @@ public struct ProductionMountBackend: MountOperationBackend {
                                 throw ProductionBackendError.operationRecoveryRequired
                             }
                             if let failure = reply.error { throw failure }
+                            if let receipt = reply.receipt { stream.yield(.verifiedWrite(receipt)) }
                         }))
                     }
                 }
@@ -205,6 +221,8 @@ struct ProductionRead: Codable, Sendable {
     let revision: String
     let directory: String
     var inspectHandles: Bool? = nil
+    var writer: WriterProof? = nil
+    var probeDeadline: TimeInterval? = nil
 
     var stateURL: URL { URL(fileURLWithPath: directory, isDirectory: true) }
 
@@ -223,11 +241,13 @@ struct ProductionMutation: Codable, Sendable {
     let operationID: UUID
     let expectedID: FilesystemID?
     let writer: WriterProof
+    var fixture: String? = nil
 }
 
 struct ProductionReply: Codable, Sendable {
     let error: ProductionBackendError?
     var reconciliation: OperationReconciliation? = nil
+    var receipt: Observation? = nil
 }
 
 /// Kept at the OS boundary inside the on-demand helper. The write lease and
@@ -246,12 +266,39 @@ enum ProductionWorker {
         let configurationRevision: String?
     }
 
+    static func interrupted(_ id: MountID, state: URL, revision: String) throws -> (UUID, Mutation)? {
+        let directory = try PrivateFiles.directory(state, create: false)
+        defer { close(directory) }
+        guard let bytes = try PrivateFiles.read("operation-\(id.rawValue).json", from: directory) else { return nil }
+        let prior = try JSONDecoder().decode(Journal.self, from: bytes)
+        guard prior.mount == id, prior.phase != .completed, prior.configurationRevision == revision,
+              let action = Mutation(rawValue: prior.action) else { return nil }
+        return (prior.operation, action)
+    }
+
     static func observe(_ request: ProductionRead) async throws -> Observation {
-        let (configuration, _, spec) = try request.load()
+        let (configuration, topology, spec) = try request.load()
         let directory = try PrivateFiles.directory(request.stateURL, create: false)
         defer { close(directory) }
+        guard let writer = request.writer else {
+            return await observe(spec, configuration: configuration, state: directory,
+                                 inspectHandles: request.inspectHandles ?? true)
+        }
+        try ProductionAuthority.verify(writer, state: directory, location: request.stateURL)
+        guard !writer.disposable || isDisposable(configuration, under: request.stateURL),
+              spec.backend == .apfsImage, spec.readOnly != true,
+              configuration.profile(for: spec.id)?.enabled == true,
+              configuration.profile(for: spec.id)?.engine == .diskImages2 else {
+            throw ProductionBackendError.unauthorized
+        }
+        let scope = topology.operationScope(for: spec.id)
+        let locks = try lockScope(scope, in: directory)
+        defer { locks.forEach { close($0) } }
+        try DiskImageBuilder.verifyNoUnresolvedBackingUse(scope, state: directory)
+        try requireCompletedOperations(scope, in: directory)
+        _ = try request.load()
         return await observe(spec, configuration: configuration, state: directory,
-                             inspectHandles: request.inspectHandles ?? true)
+                             inspectHandles: false, verifyWrite: true, probeDeadline: request.probeDeadline)
     }
 
     static func mutate(_ request: ProductionMutation) async -> ProductionReply {
@@ -259,9 +306,9 @@ enum ProductionWorker {
         let operation = request.operationID.uuidString
         logger.info("Operation \(operation, privacy: .public) entered storage worker")
         do {
-            try await perform(request)
+            let receipt = try await perform(request)
             logger.notice("Operation \(operation, privacy: .public) completed in \(String(describing: started.duration(to: .now)), privacy: .public)")
-            return ProductionReply(error: nil)
+            return ProductionReply(error: nil, receipt: receipt)
         } catch {
             let code = classify(error)
             logger.error("Operation \(operation, privacy: .public) failed with \(code.rawValue, privacy: .public)")
@@ -297,14 +344,19 @@ enum ProductionWorker {
                 throw ProductionBackendError.operationRecoveryRequired
             }
             let observation = await observe(spec, configuration: config, state: directory, inspectHandles: true)
+            let gone = observation.presence == .absent && observation.failure == .none && observation.dirtyWrites == .idle
+            var outcome = OperationReconciliation.confirmed
             if mutation == .normalUnmount {
-                guard observation.presence == .absent, observation.failure == .none, observation.dirtyWrites == .idle
-                else { throw ProductionBackendError.operationRecoveryRequired }
+                guard gone else { throw ProductionBackendError.operationRecoveryRequired }
+            } else if spec.backend != .rclone && (gone || observation.resumableAttachment(spec)) {
+                // The previous worker exited without completing the attach. Do not claim success.
+                outcome = .notStarted
             } else {
                 guard matches(spec, observation: observation), observation.probe == .passed, observation.failure == .none,
                       spec.backend != .rclone || observation.dirtyWrites == .idle else {
                     throw ProductionBackendError.operationRecoveryRequired
                 }
+                // Only settle the attachment here. A new scoped probe must independently prove writes.
             }
             _ = try request.read.load()
             let resolved = Journal(operation: previous.operation, mount: spec.id, action: previous.action,
@@ -312,7 +364,7 @@ enum ProductionWorker {
                                    configurationRevision: request.read.revision)
             try PrivateFiles.write(JSONEncoder().encode(resolved), name: name, in: directory, replace: true)
             guard fsync(directory) == 0 else { throw LocalPath.error() }
-            return ProductionReply(error: nil, reconciliation: .confirmed)
+            return ProductionReply(error: nil, reconciliation: outcome)
         } catch { return ProductionReply(error: classify(error)) }
     }
 
@@ -340,7 +392,7 @@ enum ProductionWorker {
         }
     }
 
-    private static func perform(_ request: ProductionMutation) async throws {
+    private static func perform(_ request: ProductionMutation) async throws -> Observation? {
         guard let mutation = Mutation(rawValue: request.operation) else { throw ProductionBackendError.unsupported }
         let directory = try PrivateFiles.directory(request.read.stateURL, create: false)
         defer { close(directory) }
@@ -374,6 +426,10 @@ enum ProductionWorker {
         try requireTarget(boundary, spec: spec, request: request, mutation: mutation)
         try ProductionAuthority.verify(request.writer, state: directory, location: request.read.stateURL)
         _ = try request.read.load()
+        var fixture: String?
+        #if DEBUG
+        if request.writer.disposable && spec.backend == .smb { fixture = request.fixture }
+        #endif
         var operationStarted = false
         func startMutation() throws {
             try ProductionAuthority.verify(request.writer, state: directory, location: request.read.stateURL)
@@ -383,26 +439,61 @@ enum ProductionWorker {
             operationStarted = true
         }
         do {
+            var fallback = false
+            if mutation == .normalRemount, spec.backend == .apfsImage, spec.readOnly != true {
+                let check = await observe(spec, configuration: config, state: directory, inspectHandles: true,
+                                          verifyWrite: true, probeDeadline: request.read.probeDeadline)
+                guard matches(spec, observation: check), check.filesystemID == request.expectedID,
+                      check.handles == .idle else { throw ProductionBackendError.busy }
+                guard check.failure == .none || check.recoverableImage(spec) else {
+                    throw ProductionBackendError.unsafeTarget
+                }
+                fallback = check.recoverableImage(spec)
+            }
             if mutation != .mount {
                 guard let expectedID = request.expectedID else { throw ProductionBackendError.identityChanged }
+                #if DEBUG
+                if request.writer.disposable, fallback, spec.backend == .apfsImage,
+                   try PrivateFiles.read("fixture-refuse-eject", from: directory) != nil {
+                    try startMutation()
+                    guard unlinkat(directory, "fixture-refuse-eject", 0) == 0 else { throw LocalPath.error() }
+                    throw ProductionBackendError.ordinaryReleaseFailed
+                }
+                #endif
                 try await disconnect(spec, profile: profile, configuration: config, state: directory,
-                                     expectedID: expectedID, beforeMutation: startMutation)
+                                     expectedID: expectedID, allowFallback: fallback, beforeMutation: startMutation)
             }
+            #if DEBUG
+            if request.writer.disposable, fallback, spec.backend == .apfsImage,
+               try PrivateFiles.read("fixture-einval", from: directory) != nil {
+                guard unlinkat(directory, "fixture-einval", 0) == 0 else { throw LocalPath.error() }
+            }
+            #endif
             if mutation != .normalUnmount {
                 try await connect(spec, profile: profile, configuration: config, state: directory,
                                   stateURL: request.read.stateURL, dependencies: dependencies,
+                                  resume: boundary.resumableAttachment(spec), fixture: fixture,
                                   beforeMutation: startMutation)
             }
-            let after = await observe(spec, configuration: config, state: directory, inspectHandles: false)
+            let after = await observe(spec, configuration: config, state: directory, inspectHandles: false,
+                                      verifyWrite: mutation != .normalUnmount && spec.backend == .apfsImage,
+                                      probeDeadline: request.read.probeDeadline)
             switch mutation {
             case .normalUnmount:
                 guard after.presence == .absent else { throw ProductionBackendError.identityChanged }
             case .mount, .normalRemount:
-                guard matches(spec, observation: after) else { throw ProductionBackendError.identityChanged }
+                guard matches(spec, observation: after), after.failure == .none, after.probe == .passed,
+                      spec.backend != .apfsImage || spec.readOnly == true || after.writeProbe == .passed else { throw ProductionBackendError.identityChanged }
             }
             try record(.completed)
+            return after.writeProbe == .passed ? after : nil
         } catch {
             if operationStarted {
+                let code = classify(error)
+                if [.ordinaryReleaseFailed, .releaseFailed, .offlineCheckFailed, .repairFailed].contains(code) {
+                    try record(.completed, error: code)
+                    throw code
+                }
                 try? record(.blocked, error: classify(error))
                 logger.error("Unresolved OS operation \(request.operationID.uuidString, privacy: .public): \(classify(error).rawValue, privacy: .public)")
                 throw ProductionBackendError.operationRecoveryRequired
@@ -445,12 +536,12 @@ enum ProductionWorker {
     private static func requireTarget(_ observation: Observation, spec: MountSpec, request: ProductionMutation,
                                       mutation: Mutation) throws {
         if mutation == .mount {
-            guard request.expectedID == nil, observation.presence == .absent, observation.failure == .none else {
+            guard request.expectedID == nil, (observation.presence == .absent && observation.failure == .none) || observation.resumableAttachment(spec) else {
                 throw ProductionBackendError.unsafeTarget
             }
         } else {
             guard matches(spec, observation: observation), let expected = request.expectedID,
-                  observation.filesystemID == expected, observation.failure == .none else {
+                  observation.filesystemID == expected, observation.failure == .none || (mutation == .normalRemount && observation.recoverableImage(spec)) else {
                 throw ProductionBackendError.identityChanged
             }
         }
@@ -458,12 +549,14 @@ enum ProductionWorker {
         guard observation.dirtyWrites == .idle else { throw ProductionBackendError.pendingWrites }
     }
 
-    private static func validateDependencies(_ spec: MountSpec, mutation: Mutation, configuration: NativeConfiguration,
-                                             topology: Topology, state: Int32) async throws -> [MountID: FilesystemID] {
+    static func validateDependencies(_ spec: MountSpec, mutation: Mutation, configuration: NativeConfiguration,
+                                             topology: Topology, state: Int32,
+                                             checkingMount: Bool = true) async throws -> [MountID: FilesystemID] {
         var dependencies: [MountID: FilesystemID] = [:]
-        for id in topology.descendants(of: spec.id).sorted() {
+        for id in topology.descendants(of: spec.id).sorted() where checkingMount {
             guard let child = topology.mounts[id] else { throw ProductionBackendError.dependencyChanged }
             let observation = await observe(child, configuration: configuration, state: state, inspectHandles: false)
+            if mutation == .mount, observation.permitsBackingMount(spec, image: child) { continue }
             guard observation.presence == .absent, observation.failure == .none, observation.dirtyWrites == .idle
             else { throw ProductionBackendError.dependencyChanged }
         }
@@ -471,7 +564,11 @@ enum ProductionWorker {
             for id in topology.ancestors(of: spec.id).sorted() {
                 guard let parent = topology.mounts[id] else { throw ProductionBackendError.dependencyChanged }
                 let observation = await observe(parent, configuration: configuration, state: state, inspectHandles: false)
-                guard matches(parent, observation: observation), observation.probe == .passed,
+                if spec.backend == .apfsImage && parent.backend == .smb && spec.readOnly != true &&
+                    (parent.readOnly == true || observation.smbReconnectCount == nil) {
+                    throw ProductionBackendError.transportUnavailable
+                }
+                guard matches(parent, observation: observation), observation.probe == .passed, observation.failure == .none,
                       let idValue = observation.filesystemID else { throw ProductionBackendError.dependencyChanged }
                 dependencies[id] = idValue
             }

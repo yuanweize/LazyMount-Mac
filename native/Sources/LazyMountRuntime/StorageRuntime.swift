@@ -7,6 +7,8 @@ import LazyMountIPC
 
 actor StorageRuntime {
     typealias AuthorityProvider = @Sendable () throws -> ProductionAuthority
+    private var retryTask: Task<Void, Never>?
+    private let worker: WorkerProcess
     private var mode: RuntimeMode = .observe
     private let directory: URL
     private let configurationStore: NativeConfigurationStore
@@ -30,6 +32,7 @@ actor StorageRuntime {
     }
     private var monitorID = UUID()
     private var recovering = Set<UUID>()
+    private let inheritedOperations: Set<UUID>
     private var stopping = false
     private var quietWaiter: CheckedContinuation<Void, Never>?
     private var committing = false
@@ -42,7 +45,8 @@ actor StorageRuntime {
     private var creatingImage: UUID?
     private var imageResults: [(UUID, DiskImageCreationState)] = []
 
-    init(directory: URL, authorityProvider: AuthorityProvider?, handoff: String? = nil) throws {
+    init(directory: URL, authorityProvider: AuthorityProvider?, handoff: String? = nil, worker: WorkerProcess = WorkerProcess()) throws {
+        self.worker = worker
         self.handoff = handoff
         self.directory = directory
         self.authorityProvider = authorityProvider
@@ -51,7 +55,9 @@ actor StorageRuntime {
         journalFile = RuntimeJournalFile(directory: directory)
         migrationJournal = MigrationImportJournal(directory: directory)
         configuration = try configurationStore.load()
-        journal = try journalFile.load()
+        let loaded = try journalFile.load()
+        journal = loaded
+        inheritedOperations = Set(loaded.pending.map(\.id))
         topology = try configuration.configuration.topology()
         coordinator = MountCoordinator(topology: topology, freshness: .seconds(90))
         monitor = try StorageMonitor(configuration: configuration.configuration, coordinator: coordinator)
@@ -95,6 +101,7 @@ actor StorageRuntime {
 
     func shutdown() async {
         stopping = true
+        retryTask?.cancel()
         monitorTask?.cancel()
         await monitor.stop()
         if !quiescent {
@@ -112,7 +119,12 @@ actor StorageRuntime {
         case .status:
             // A commit can swap coordinators while the snapshot is suspended.
             let source = coordinator
-            let rows = await source.snapshots()
+            let snapshots = await source.snapshots()
+            let unresolved = Set(journal.pending.filter { active[$0.id] == nil }.map(\.mount))
+            var rows = snapshots.map { unresolved.contains($0.id) ? $0.requiringRecovery() : $0 }
+            for id in unresolved.sorted() where !rows.contains(where: { $0.id == id }) {
+                rows.append(.pendingRecovery(id))
+            }
             guard source === coordinator else { return RuntimeResponse(error: "configurationChanged") }
             return RuntimeResponse(status: RuntimeStatus(mode: mode, mounts: rows,
                 activeOperations: journal.pending, automaticMounting: journal.automatic,
@@ -120,7 +132,7 @@ actor StorageRuntime {
         case .configuration:
             return RuntimeResponse(configuration: configuration.configuration, revision: configuration.revision)
         case .refresh:
-            await signal(.manual)
+            await signal(.retryProbe)
             return RuntimeResponse()
         case .activateFreshInstallation(let expectedRevision):
             guard handoff == nil else { return RuntimeResponse(error: "legacyWriterRequiresHandoff") }
@@ -132,9 +144,11 @@ actor StorageRuntime {
             guard !activating else { return RuntimeResponse(error: "runtimeBusy") }
             var changed = journal
             changed.automatic = enabled
+            if enabled { changed.recovery.removeAll() }
+            else { retryTask?.cancel() }
             if !save(changed) { return RuntimeResponse(error: "journalWriteFailed") }
             generation &+= 1
-            if enabled { await signal(.manual) }
+            if enabled { await signal(.retryProbe) }
             return RuntimeResponse()
         case .commit(let next, let expectedRevision):
             return await commit(next, expectedRevision: expectedRevision)
@@ -205,7 +219,7 @@ actor StorageRuntime {
             }
             let validated = try activationConfig.configuration.requireOperational()
             let activeCoordinator = MountCoordinator(topology: validated, freshness: .seconds(90))
-            let activeBackend = ProductionMountBackend(configuration: activationConfig.configuration, authority: lease,
+            let activeBackend = ProductionMountBackend(configuration: activationConfig.configuration, authority: lease, worker: worker,
                                                        stateDirectory: directory, revision: activationConfig.revision)
             let activeMonitor = try StorageMonitor(configuration: activationConfig.configuration,
                                                    coordinator: activeCoordinator, backend: activeBackend)
@@ -226,7 +240,12 @@ actor StorageRuntime {
                 }
             }
             var change = journal
-            if !restoring { change.automatic = false }
+            if !restoring { change.automatic = migrating ? false : change.automatic }
+            for id in validated.mountOrder where !change.pending.contains(where: { $0.mount == id }) {
+                if let (operation, mutation) = try activeBackend.interrupted(id) {
+                    change.pending.append(RuntimeOperation(id: operation, mount: id, mutation: mutation))
+                }
+            }
             change.activationRevision = activationConfig.revision
             change.freshActivation = !migrating
             change.migratedActivation = migrating
@@ -332,21 +351,50 @@ actor StorageRuntime {
         guard self.monitorID == monitorID, !stopping else { return }
         generation &+= 1
         guard mode == .active, durable, !committing, creatingImage == nil else { return }
+        guard !snapshot.refreshing else { return }
         attemptReconciliation()
         guard journal.automatic else { return }
         let rows = Dictionary(uniqueKeysWithValues: snapshot.configuredMounts.map { ($0.id, $0) })
+        var changed = journal
+        for (id, row) in rows where row.health == .healthy {
+            changed.recovery.removeValue(forKey: id.rawValue)
+        }
+        if changed.recovery.count != journal.recovery.count {
+            guard save(changed) else { return }
+        }
+        scheduleRetry()
         for id in topology.mountOrder where active.count + recovering.count < 2 {
-            guard let state = rows[id], state.health == .offline, state.observation.presence == .absent,
+            guard let state = rows[id], let spec = topology.mounts[id],
                   let profile = configuration.configuration.profile(for: id), profile.enabled, profile.autoMount,
                   !journal.suppressed.contains(id), journal.recovery[id.rawValue]?.permitsAttempt(at: Date()) != false,
                   topology.ancestors(of: id).allSatisfy({ rows[$0]?.health == .healthy }),
-                  topology.descendants(of: id).allSatisfy({ rows[$0]?.health == .offline })
+                  topology.descendants(of: id).allSatisfy({ child in
+                      guard let row = rows[child], let image = topology.mounts[child] else { return false }
+                      return row.health == .offline || (state.observation.presence == .absent &&
+                          row.observation.permitsBackingMount(spec, image: image))
+                  })
             else { continue }
-            _ = enqueue(id, .mount, manual: false)
+            let observation = state.observation
+            if (state.health == .offline && observation.presence == .absent && observation.failure == .none)
+                || observation.resumableAttachment(spec) {
+                _ = enqueue(id, .mount, manual: false)
+            } else if observation.recoverableImage(spec) {
+                _ = enqueue(id, .normalRemount, manual: false, cause: observation.failure)
+            }
         }
     }
 
-    private func enqueue(_ id: MountID, _ mutation: Mutation, manual: Bool) -> RuntimeResponse {
+    private func scheduleRetry() {
+        retryTask?.cancel()
+        let now = Date()
+        guard let next = journal.recovery.values.compactMap({ $0.nextRetry }).filter({ $0 > now }).min() else { return }
+        retryTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(min(300, next.timeIntervalSince(now)))) } catch { return }
+            await self?.signal(.retryProbe)
+        }
+    }
+
+    private func enqueue(_ id: MountID, _ mutation: Mutation, manual: Bool, cause: FailureKind? = nil) -> RuntimeResponse {
         guard mode == .active, let backend else { return RuntimeResponse(error: "observeOnly") }
         guard !stopping, !committing, durable, creatingImage == nil else { return RuntimeResponse(error: "runtimeUnavailable") }
         let profile = configuration.configuration.profile(for: id)
@@ -379,16 +427,16 @@ actor StorageRuntime {
                 message = Self.operationMessage(error)
             }
             logger.notice("Operation \(operation.id.uuidString, privacy: .public) mount \(id.rawValue, privacy: .private) result \(message, privacy: .public) elapsed \(String(describing: time.duration(to: .now)), privacy: .public)")
-            await finish(operation, message: message, manual: manual)
+            await finish(operation, message: message, manual: manual, cause: cause)
         }
         return RuntimeResponse(operationID: operation.id)
     }
 
-    private func finish(_ operation: RuntimeOperation, message: String, manual: Bool) async {
+    private func finish(_ operation: RuntimeOperation, message: String, manual: Bool, cause: FailureKind?) async {
         active.removeValue(forKey: operation.id)
         var changed = journal
         if !["workerExitUnconfirmed", "observationsChanged", "verificationUnconfirmed",
-             "operationRecoveryRequired"].contains(message) {
+             "operationRecoveryRequired", "workerTimedOut"].contains(message) {
             changed.pending.removeAll { $0.id == operation.id }
         }
         if message == "operationVerified" {
@@ -397,21 +445,26 @@ actor StorageRuntime {
                 if operation.mutation == .normalUnmount { changed.suppressed.insert(operation.mount) }
                 else { changed.suppressed.remove(operation.mount) }
             }
-        } else if operation.mutation == .mount,
-                  !["evidenceExpired", "relatedOperationInProgress", "backingStorageUnavailable"].contains(message) {
+        } else if operation.mutation != .normalUnmount {
             var schedule = changed.recovery[operation.mount.rawValue] ?? RecoverySchedule()
-            schedule.recordFailure(message == "transportUnavailable" ? .transport : .unknown, now: Date(),
-                cooldown: configuration.configuration.profile(for: operation.mount)?.recoveryIntervalSeconds ?? 300,
-                jitter: Double.random(in: 0...0.25))
+            if ["identityChanged", "permissionDenied", "authenticationUnavailable", "offlineCheckFailed",
+                "repairFailed", "releaseFailed", "capacityExceeded", "unsafeTarget"].contains(message) {
+                schedule.recordFailure(.unknown, now: Date(), cooldown: 300, jitter: 0)
+            } else {
+                schedule.recordRecoveryFailure(now: Date(), transient: [
+                    "busy", "writesOrHandlesUnverified", "transportUnavailable", "backingStorageUnavailable",
+                    "relatedOperationInProgress", "evidenceExpired", "dependencyChanged"
+                ].contains(message))
+            }
             changed.recovery[operation.mount.rawValue] = schedule
         }
-        append(RuntimeActivity(mount: operation.mount, message: message), to: &changed)
+        append(RuntimeActivity(mount: operation.mount, message: message, automatic: !manual, cause: cause), to: &changed)
         _ = save(changed)
         generation &+= 1
         if stopping {
             notifyQuiescence()
         } else {
-            await signal(.manual)
+            await signal(message == "operationVerified" ? .retryProbe : .manual)
         }
     }
 
@@ -433,12 +486,18 @@ actor StorageRuntime {
                 await coordinator.releaseReconciled(operationID: operation.id, mount: operation.mount)
                 var changed = journal
                 changed.pending.removeAll { $0.id == operation.id }
-                if result == .confirmed {
+                // A prior attach explicitly supersedes an earlier manual disconnect.
+                // Never infer that intention from a healthy external mount alone.
+                let resume = operation.manual != false && operation.mutation != .normalUnmount
+                if resume { changed.suppressed.remove(operation.mount) }
+                // An old intent cannot keep a restart blocked after scoped reconciliation.
+                // Within this process a settled attachment is not proof of a working write.
+                if inheritedOperations.contains(operation.id) || resume {
                     changed.recovery.removeValue(forKey: operation.mount.rawValue)
-                    if operation.manual == true {
-                        if operation.mutation == .normalUnmount { changed.suppressed.insert(operation.mount) }
-                        else { changed.suppressed.remove(operation.mount) }
-                    }
+                }
+                if result == .confirmed && operation.manual == true {
+                    if operation.mutation == .normalUnmount { changed.suppressed.insert(operation.mount) }
+                    else { changed.suppressed.remove(operation.mount) }
                 }
                 append(RuntimeActivity(mount: operation.mount, message: "journalReconciled"), to: &changed)
                 _ = save(changed)
@@ -446,7 +505,7 @@ actor StorageRuntime {
             }
             recovering.remove(operation.id)
             notifyQuiescence()
-            if result != .unresolved { await signal(.manual) }
+            if result != .unresolved { await signal(.retryProbe) }
         }
     }
 
@@ -496,7 +555,9 @@ actor StorageRuntime {
                 let live = try await NativeInventory().capture()
                 for old in configuration.configuration.mounts where
                     live.mounts.contains(where: { $0.mountPoint == old.mountPoint }) {
-                    guard topology.mounts[old.id] == old,
+                    var comparable = old
+                    comparable.recovery = topology.mounts[old.id]?.recovery
+                    guard topology.mounts[old.id] == comparable,
                           configuration.configuration.profile(for: old.id)?.engine == candidate.profile(for: old.id)?.engine,
                           configuration.configuration.profile(for: old.id)?.smb == candidate.profile(for: old.id)?.smb,
                           configuration.configuration.profile(for: old.id)?.rclone == candidate.profile(for: old.id)?.rclone
@@ -507,7 +568,7 @@ actor StorageRuntime {
             let prepared = try alreadyPrepared ?? configurationStore.prepare(candidate)
             let previousBackend = backend
             let nextBackend = authority.map {
-                ProductionMountBackend(configuration: prepared.snapshot.configuration, authority: $0,
+                ProductionMountBackend(configuration: prepared.snapshot.configuration, authority: $0, worker: worker,
                                        stateDirectory: directory, revision: prepared.snapshot.revision)
             }
             let nextMonitor = try StorageMonitor(configuration: candidate, coordinator: nextCoordinator, backend: nextBackend)
@@ -517,6 +578,9 @@ actor StorageRuntime {
             }
             if mode == .active {
                 var change = journal
+                for spec in candidate.mounts where self.topology.mounts[spec.id] != spec {
+                    change.recovery.removeValue(forKey: spec.id.rawValue)
+                }
                 change.activationRevision = saved.revision
                 _ = save(change)
             }

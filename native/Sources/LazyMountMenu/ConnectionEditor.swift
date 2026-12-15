@@ -193,7 +193,7 @@ struct ConnectionDraft: Identifiable {
         }
         let spec = MountSpec(id: mountID, backend: backend, mountPoint: mountPath,
                              expectedSource: source, expectedUUID: pin,
-                             dependencies: backend == .apfsImage ? dependencies : [])
+                             dependencies: backend == .apfsImage ? dependencies : [], readOnly: originalSpec?.readOnly)
         let profile = StorageProfile(displayName: cleanedName, enabled: enabled, autoMount: autoMount,
                                      checkIntervalSeconds: check, recoveryIntervalSeconds: recovery,
                                      engine: engine, provider: provider, composition: composition,

@@ -6,8 +6,88 @@ import XCTest
 @testable import LazyMountMac
 import LazyMountCore
 
+private actor FailedImageBackend: MountOperationBackend {
+    let image: MountSpec
+    var first = true
+
+    init(_ image: MountSpec) { self.image = image }
+
+    func observe(_ id: MountID) async throws -> Observation {
+        defer { first = false }
+        return Observation(presence: .mounted, filesystem: "apfs", source: "/dev/fixture",
+                           uuid: image.expectedUUID, verifiedImageIdentity: image.expectedSource,
+                           probe: .passed, failure: first ? .invalidArgument : .none,
+                           filesystemID: FilesystemID(1, 2), backendVersion: "DiskImages2",
+                           writeProbe: first ? .failed : .passed)
+    }
+
+    nonisolated func execute(_ lease: OperationLease, expected: Observation) -> AsyncStream<MutationProgress> {
+        AsyncStream { $0.finish() }
+    }
+}
+
 @MainActor
 final class ProductionBackendTests: XCTestCase {
+    func testFirstAidRequiresOfflineDeviceAndConfirmedStructuralError() {
+        let report = "Performing fsck_apfs -n -x /dev/rdisk87s1\nerror: invalid object\nFile system check exit code is 8"
+        XCTAssertTrue(ProductionWorker.confirmedOfflineDamage(report, volume: "disk87s1"))
+        XCTAssertFalse(ProductionWorker.confirmedOfflineDamage(report, volume: "disk8s1"))
+        for other in ["0", "\nUsing live mode", "\nI/O error", "\nNo space left on device", "\nDevice busy"] {
+            XCTAssertFalse(ProductionWorker.confirmedOfflineDamage(report + other, volume: "disk87s1"))
+        }
+    }
+
+    func testFailedWriteSurvivesReadUntilWakeRevalidates() async throws {
+        let id = MountID("fixture-image")
+        let image = MountSpec(id: id, backend: .apfsImage, mountPoint: "/Volumes/FixtureImage",
+                              expectedSource: "/private/tmp/Fixture.sparsebundle", expectedUUID: UUID())
+        let config = NativeConfiguration(mounts: [image])
+        let monitor = try StorageMonitor(configuration: config, backend: FailedImageBackend(image))
+        var stream = monitor.updates.makeAsyncIterator()
+        for event in [NativeEvent.manual, .manual, .wake, .networkChanged, .retryProbe] {
+            await monitor.requestRefresh(event)
+            while let snapshot = await stream.next() {
+                if snapshot.refreshing { continue }
+                let row = try XCTUnwrap(snapshot.configuredMounts.first)
+                XCTAssertEqual(row.health, event != .manual ? .healthy : .blocked)
+                XCTAssertEqual(row.observation.failure, event != .manual ? .none : .invalidArgument)
+                break
+            }
+        }
+        await monitor.stop()
+    }
+
+    func testImageFailuresAndSessionCounters() throws {
+        for (code, failure) in [(POSIXErrorCode.EINVAL, FailureKind.invalidArgument), (.EIO, .io),
+                                (.ESTALE, .staleHandle), (.ENOSPC, .capacity), (.EDQUOT, .capacity),
+                                (.ETIMEDOUT, .timeout), (.EROFS, .permission)] {
+            XCTAssertEqual(LocalPath.failure(POSIXError(code)), failure)
+        }
+        XCTAssertEqual(SMBSession.reconnectCount("  SESSION_RECONNECT_TIME  2026\n SESSION_RECONNECT_COUNT  2\n"), 2)
+        XCTAssertNil(SMBSession.reconnectCount("SESSION_RECONNECT_COUNT unavailable"))
+        XCTAssertNil(SMBSession.reconnectCount(""))
+    }
+
+    func testWriteProbeRejectsFallbackAndReadOnlyBeforeCreation() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fd = try LocalPath.openDirectory(root.path)
+        defer { close(fd) }
+        let current = try LocalPath.filesystemID(fd)
+        for readOnly in [true, false] {
+            let mount = NativeMount(mountPoint: root.path, filesystem: "apfs", source: "fixture",
+                                    filesystemID: readOnly ? current : FilesystemID(-1, -1),
+                                    isLocal: true, isReadOnly: readOnly)
+            XCTAssertThrowsError(try ImageWriteProbe.check(mount, deadline: 0)) {
+                XCTAssertEqual(($0 as? POSIXError)?.code, .ETIMEDOUT)
+            }
+            XCTAssertThrowsError(try ImageWriteProbe.check(mount)) {
+                XCTAssertEqual(($0 as? POSIXError)?.code, readOnly ? .EROFS : .ESTALE)
+            }
+            XCTAssertTrue(try LocalPath.isEmpty(fd))
+        }
+    }
+
     func testSMBIdentityComparesHostPortAccountAndShare() {
         let expected = "//alice@storage.example.invalid/Work%20Share"
         XCTAssertTrue(SMBIdentity.equivalent("//alice:@STORAGE.example.invalid:445/Work%20Share", expected))
@@ -193,6 +273,20 @@ final class ProductionBackendTests: XCTestCase {
         let operations = MountOperations(coordinator: state, backend: backend)
         let mounted = try await operations.perform(.mount, on: target)
         XCTAssertEqual(mounted.observation.uuid, pin)
+        XCTAssertEqual(mounted.observation.writeProbe, .passed)
+        XCTAssertEqual(mounted.health, .healthy)
+        let readonly = try await backend.observe(target)
+        XCTAssertNil(readonly.writeProbe)
+        let probe = try await backend.monitor(target)
+        XCTAssertEqual(probe.writeProbe, .passed)
+        XCTAssertEqual(probe.writeBack, .unknown)
+        let unowned = ProductionMountBackend(configuration: config, worker: executable, stateDirectory: root,
+                                             revision: commit.revision)
+        let passive = try await unowned.monitor(target)
+        XCTAssertNil(passive.writeProbe)
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: point).contains {
+            $0.hasPrefix(".lazymount-check-")
+        })
         let inspection = try await executable.inspectAttachedImage(at: path)
         XCTAssertEqual(inspection?.uuid, pin)
         XCTAssertEqual(inspection?.backend, "DiskImages2")
@@ -206,6 +300,16 @@ final class ProductionBackendTests: XCTestCase {
         let journal: [String: Any] = ["operation": interrupted.uuidString, "mount": ["rawValue": target.rawValue],
                                      "action": "mount", "phase": "running", "updatedAt": 0,
                                      "configurationRevision": commit.revision]
+        var blocked = journal
+        blocked["phase"] = "blocked"
+        let blockedBytes = try JSONSerialization.data(withJSONObject: blocked)
+        try PrivateFiles.write(blockedBytes, name: journalName, in: directory, replace: true)
+        let denied = await backend.reconcile(target, mutation: .normalUnmount, operationID: interrupted)
+        XCTAssertEqual(denied, .unresolved)
+        XCTAssertEqual(try PrivateFiles.read(journalName, from: directory), blockedBytes)
+        let reconciled = await backend.reconcile(target, mutation: .mount, operationID: interrupted)
+        XCTAssertEqual(reconciled, .confirmed)
+        XCTAssertNil(try backend.interrupted(target))
         try PrivateFiles.write(JSONSerialization.data(withJSONObject: journal), name: journalName,
                                in: directory, replace: true)
         let unrelated = await backend.reconcile(target, mutation: .mount, operationID: UUID())
@@ -236,6 +340,22 @@ final class ProductionBackendTests: XCTestCase {
         let detached = try await operations.perform(.normalUnmount, on: target)
         XCTAssertEqual(detached.observation.presence, .absent)
         XCTAssertNil(try DiskImages.attached(path))
+        let readOnlySpec = MountSpec(id: target, backend: .apfsImage, mountPoint: point,
+                                     expectedSource: path, expectedUUID: created.uuid, readOnly: true)
+        let configRO = NativeConfiguration(mounts: [readOnlySpec], profiles: [target.rawValue: profile])
+        let savedRO = try store.commit(configRO, expectedRevision: commit.revision)
+        let backendRO = ProductionMountBackend(configuration: configRO, authority: authority, worker: executable,
+                                                stateDirectory: root, revision: savedRO.revision)
+        let operationsRO = MountOperations(coordinator: MountCoordinator(topology: try configRO.requireOperational()),
+                                            backend: backendRO)
+        let mountedRO = try await operationsRO.perform(.mount, on: target)
+        XCTAssertNil(mountedRO.observation.writeProbe)
+        let observationRO = try await backendRO.monitor(target)
+        XCTAssertNil(observationRO.writeProbe)
+        let inventoryRO = try await NativeInventory().capture()
+        XCTAssertTrue(inventoryRO.mounts.contains { $0.mountPoint == point && $0.isReadOnly })
+        XCTAssertEqual(try Data(contentsOf: file), payload)
+        _ = try await operationsRO.perform(.normalUnmount, on: target)
         #else
         throw XCTSkip("Disposable production-authority integration requires a debug build")
         #endif

@@ -59,7 +59,15 @@ struct VolumeRow: Identifiable, Equatable {
         guard let time = snapshot?.observedAt else { return true }
         return !(0..<90).contains(Date().timeIntervalSince(time))
     }
-    var health: Health { stale ? .unknown : snapshot?.health ?? .unknown }
+    var health: Health {
+        if snapshot?.observation.failure == .recoveryRequired { return .blocked }
+        guard !stale, let snapshot else { return .unknown }
+        if spec.backend == .apfsImage && snapshot.health == .healthy {
+            if snapshot.observation.failure != .none || snapshot.observation.writeProbe == .failed { return .blocked }
+            if spec.readOnly != true && snapshot.observation.writeProbe != .passed { return .degraded }
+        }
+        return snapshot.health
+    }
     /// Mutations the runtime safety gate would currently accept, evaluated by
     /// `MountCoordinator.checkSafety` over the same published snapshots.
     var permitted: Set<Mutation> = []
@@ -70,6 +78,7 @@ struct VolumeRow: Identifiable, Equatable {
     }
 
     var status: LocalizedStringKey {
+        if snapshot?.observation.failure == .recoveryRequired { return "Recovery required" }
         if let mutation {
             switch mutation {
             case .mount: return "Connecting"
@@ -79,6 +88,9 @@ struct VolumeRow: Identifiable, Equatable {
         }
         if stale { return snapshot == nil ? "Not verified" : "Check expired" }
         if let o = snapshot?.observation {
+            if spec.backend == .apfsImage && (o.writeProbe == .failed || health == .blocked) {
+                return "Recovery required"
+            }
             switch o.failure {
             case .permission: return "Access denied"
             case .identityMismatch: return "Identity mismatch"
@@ -101,7 +113,9 @@ struct VolumeRow: Identifiable, Equatable {
             return "Readable · Queue unknown"
         }
         switch health {
-        case .healthy: return "Read verified"
+        case .healthy:
+            if spec.backend == .apfsImage && spec.readOnly != true { return "Writable · Write-back unknown" }
+            return "Read verified"
         case .degraded: return presence == .mounted ? "Mounted · Check needed" : "Check needed"
         case .offline: return "Offline"
         case .unknown: return "Not verified"
@@ -210,6 +224,8 @@ struct ManagerActivity: Identifiable, Equatable {
     let timestamp: Date
     let mount: MountID?
     let message: String
+    let automatic: Bool?
+    let cause: FailureKind?
 }
 
 @MainActor
@@ -317,6 +333,31 @@ final class MenuModel: ObservableObject {
     func setAutomatic(_ enabled: Bool) {
         guard service == .active else { return }
         Task { await send(.setAutomaticMounting(enabled)) }
+    }
+
+    func authorize(_ binding: MountSpec, force: Bool, repair: Bool) {
+        guard let revision, let config = configuration, service == .active,
+              let index = config.mounts.firstIndex(of: binding),
+              let permission = MountSpec.ImageRecovery(binding: binding, forceDetach: force, repair: repair)
+        else { return }
+        if (force && binding.authorizedRecovery?.forceDetach != true) ||
+            (repair && binding.authorizedRecovery?.repair != true) {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = String(localized: "Allow automatic recovery for this image?")
+            alert.informativeText = permission.source + "\n" + permission.volume.uuidString + "\n\n" +
+                String(localized: "Forced detach can lose unsaved changes. First Aid can modify the file system.")
+            alert.addButton(withTitle: String(localized: "Allow"))
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        var mounts = config.mounts
+        mounts[index].recovery = force || repair ? permission : nil
+        let updated = NativeConfiguration(mounts: mounts, rcloneEndpoints: config.rcloneEndpoints, profiles: config.profiles)
+        Task {
+            do { try await commit(updated, expectedRevision: revision) }
+            catch { operationNotice = error.localizedDescription }
+        }
     }
 
     func dismissNotice() { operationNotice = nil }
@@ -461,7 +502,12 @@ final class MenuModel: ObservableObject {
             do {
                 let info = try url.resourceValues(forKeys: [.fileSizeKey])
                 guard info.fileSize ?? 0 <= 262_144 else { throw EditorError.invalidImport }
-                let candidate = try JSONDecoder().decode(NativeConfiguration.self, from: Data(contentsOf: url))
+                let decoded = try JSONDecoder().decode(NativeConfiguration.self, from: Data(contentsOf: url))
+                _ = try decoded.topology()
+                var bindings = decoded.mounts
+                for index in bindings.indices { bindings[index].recovery = nil }
+                let candidate = NativeConfiguration(mounts: bindings, rcloneEndpoints: decoded.rcloneEndpoints,
+                                                    profiles: decoded.profiles)
                 _ = try candidate.topology()
                 let (_, currentRevision) = try await configurationSnapshot()
                 let alert = NSAlert()
@@ -540,7 +586,8 @@ final class MenuModel: ObservableObject {
                         operations: status.activeOperations)
         }
         let nextActivity = status.activity.map {
-            ManagerActivity(id: $0.id, timestamp: $0.timestamp, mount: $0.mount, message: $0.message)
+            ManagerActivity(id: $0.id, timestamp: $0.timestamp, mount: $0.mount, message: $0.message,
+                            automatic: $0.automatic, cause: $0.cause)
         }
         if nextActivity != activity { activity = nextActivity }
         publishQuick()

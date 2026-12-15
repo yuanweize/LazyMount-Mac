@@ -3,6 +3,7 @@ import Foundation
 /// A backend must compare the exact supplied evidence at its own OS boundary.
 /// Backend exit is delivered only after its worker has definitively stopped.
 public enum MutationProgress: Sendable {
+    case verifiedWrite(Observation)
     case timedOut
     case exited(Result<Void, any Error>)
 }
@@ -45,8 +46,10 @@ public struct MountOperations: Sendable {
         }
         var completion: Result<Void, any Error>?
         var timedOut = false
+        var receipt: Observation?
         for await progress in backend.execute(lease, expected: expected) {
             switch progress {
+            case .verifiedWrite(let evidence): receipt = evidence
             case .timedOut:
                 timedOut = true
                 try await coordinator.markTimedOut(lease)
@@ -58,9 +61,18 @@ public struct MountOperations: Sendable {
         // An event may invalidate one verification; request a fresh ticket.
         for _ in 0..<3 {
             let ticket = try await coordinator.beginVerification(lease)
-            let current: Observation
+            var current: Observation
             do { current = try await backend.observe(lease.mount) }
             catch { throw SafetyError.verificationUnconfirmed }
+            if !timedOut, case .success = completion, let receipt,
+               receipt.writeProbe == .passed, receipt.failure == .none,
+               current.presence == .mounted, current.probe == .passed, current.failure == .none,
+               current.filesystemID != nil, current.filesystemID == receipt.filesystemID,
+               current.uuid != nil, current.uuid == receipt.uuid, current.source == receipt.source,
+               current.verifiedImageIdentity == receipt.verifiedImageIdentity,
+               current.backendVersion == receipt.backendVersion {
+                current.writeProbe = .passed
+            }
             do {
                 let snapshot = try await coordinator.finish(lease, ticket: ticket, verified: current)
                 if timedOut { throw SafetyError.operationTimedOut }

@@ -79,7 +79,10 @@ enum LocalPath {
         case .ENOTSUP: return .syncUnsupported
         case .EBUSY: return .busy
         case .ETIMEDOUT: return .timeout
-        case .ESTALE, .ENOTCONN, .EHOSTUNREACH, .ENETUNREACH, .ECONNREFUSED: return .transport
+        case .EINVAL: return .invalidArgument
+        case .EIO: return .io
+        case .ESTALE: return .staleHandle
+        case .ENOTCONN, .EHOSTUNREACH, .ENETUNREACH, .ECONNREFUSED: return .transport
         default: return .unknown
         }
     }
