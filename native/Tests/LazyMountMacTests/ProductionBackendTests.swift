@@ -4,6 +4,8 @@ import Darwin
 import Security
 import XCTest
 @testable import LazyMountMac
+@testable import LazyMountRuntime
+import LazyMountIPC
 import LazyMountCore
 
 private actor FailedImageBackend: MountOperationBackend {
@@ -244,8 +246,12 @@ final class ProductionBackendTests: XCTestCase {
         try DiskImages.check(["eject", created.wholeDisk])
 
         let target = MountID("integration-apfs")
-        let spec = MountSpec(id: target, backend: .apfsImage, mountPoint: point,
+        var spec = MountSpec(id: target, backend: .apfsImage, mountPoint: point,
                              expectedSource: path, expectedUUID: created.uuid)
+        let force = ProcessInfo.processInfo.environment["LAZYMOUNT_FIXTURE_FORCE"] == "1"
+        if force {
+            spec.recovery = try XCTUnwrap(.init(binding: spec, forceDetach: true, repair: false))
+        }
         let profile = StorageProfile(displayName: "Disposable APFS", engine: .diskImages2, provider: .local,
                                      composition: .apfsSparsebundle)
         let config = NativeConfiguration(mounts: [spec], profiles: [target.rawValue: profile])
@@ -338,6 +344,39 @@ final class ProductionBackendTests: XCTestCase {
         XCTAssertEqual(SHA256.hash(data: readBack), digest)
         print("Fixture F_FULLFSYNC result:", fullSync, "| SHA-256:",
               digest.map { String(format: "%02x", $0) }.joined())
+        if force {
+            // Only the two errors are injected. No test-side remount can satisfy this check.
+            var journal = RuntimeJournal()
+            journal.freshActivation = true
+            journal.activationRevision = commit.revision
+            try RuntimeJournalFile(directory: root).save(journal)
+            try PrivateFiles.write(Data([1]), name: "fixture-refuse-eject", in: directory, replace: false)
+            try PrivateFiles.write(Data(created.uuid.uuidString.utf8), name: "fixture-einval", in: directory, replace: false)
+            let runtime = try StorageRuntime(directory: root, authorityProvider: { authority }, worker: executable)
+            let start = Date()
+            await runtime.start(requestedActive: true)
+            await runtime.signal(.wake)
+            for _ in 0..<90 {
+                try await Task.sleep(for: .seconds(1))
+                if let status = await runtime.request(.status).status,
+                   status.mounts.contains(where: { $0.id == target && $0.health == .healthy }),
+                   status.activity.contains(where: { $0.mount == target && $0.timestamp >= start &&
+                       $0.automatic == true && $0.cause == .invalidArgument && $0.message == "operationVerified" }) {
+                    break
+                }
+            }
+            let result = await runtime.request(.status).status
+            await runtime.shutdown()
+            let status = try XCTUnwrap(result)
+            XCTAssertEqual(status.activity.filter { $0.mount == target && $0.timestamp >= start &&
+                $0.automatic == true && $0.cause == .invalidArgument && $0.message == "operationVerified" }.count, 1)
+            XCTAssertEqual(status.mounts.first(where: { $0.id == target })?.health, .healthy)
+            XCTAssertNil(try PrivateFiles.read("fixture-refuse-eject", from: directory))
+            XCTAssertNil(try PrivateFiles.read("fixture-einval", from: directory))
+            XCTAssertEqual(try DiskImages.identity(path: path, pin: created.uuid)?.mountPoint, point)
+            XCTAssertEqual(SHA256.hash(data: try Data(contentsOf: file)), digest)
+            print("Local APFS forced recovery events", status.activity.prefix(8).map(\.message))
+        }
         let detached = try await operations.perform(.normalUnmount, on: target)
         XCTAssertEqual(detached.observation.presence, .absent)
         XCTAssertNil(try DiskImages.attached(path))

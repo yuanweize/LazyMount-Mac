@@ -1,5 +1,27 @@
 # LazyMount distribution record
 
+## 4.1.0 · Build 26 · candidate · 2026-12-15
+
+**Deployment pending.** The installed Build 21 owner retained the original attachment. Two processes verified the bound volume, synchronized a fresh 1 MiB payload, exercised directory creation, rename, modes, symbolic links, extended attributes, locks, Git and SQLite WAL, and verified the same digest before cleanup. The earlier requested remount also preserved data. Neither establishes unattended access or server durability.
+
+| Scope | Result |
+| --- | --- |
+| Build 24, isolated Linux guest | Four distinct boot IDs. Three guest reboots after stopping Samba and syncing ext4. Native events and the Runtime restored both mounts in 27.821, 29.395 and 33.827 s from the trigger. No test-side remount. |
+| Build 25, isolated Samba | One client disconnect and two container restarts recovered in 16.423, 9.934 and 6.076 s. The same 4096 bytes survived every cycle. The ordinary release refusal and mounted EINVAL were injected. |
+| Build 26, local APFS | Run `LAZYMOUNT_PRODUCTION_APFS_TEST=1 LAZYMOUNT_FIXTURE_FORCE=1 swift test --package-path native --filter testProductionWorkerLineageAndLocalAPFSRemount`. The disposable bound image passed a real forced detach and Runtime remount after simulated EINVAL and ordinary eject refusal. The test checked the automatic operation, bound UUID, health and SHA-256. Production permissions were unchanged. |
+| Build 26, isolated Samba | Failed before fault injection. DiskImages2 received EINTR opening both image metadata files directly after network volume approval watchdog expirations for the same process. The journal stayed prepared. Retry after foreground authorization. |
+| Build 26, local suite | 91 passed, 2 conditional skips, 0 failures. Protected Rclone status passed separately. The remaining Samba failure is above. Rclone NFS uploaded 4096 bytes. WebDAV replay cleared one queued write in 8.170 s. All 15 Python tests, IPC and nine-language checks passed. |
+
+[CI for 5f7792a](https://github.com/yuanweize/LazyMount-Mac/actions/runs/49512803942) passed both architecture jobs. The optional APFS job was skipped. Downloaded artifacts passed outer digest, inner checksum, build identity, six binary architecture checks, deep signature verification and installer comparison. The arm64 artifact included the SMB source archive. These are candidate checksums only.
+
+| File | SHA-256 |
+| --- | --- |
+| arm64 ZIP | `931dadb48f092e645b165507378daf7a9fba042e5bb0ce826f8d74c861b438a0` |
+| x86_64 ZIP | `552ddff84eb699075c31922471c5481051f53c4610f5e706f74f570ac02cb498` |
+| SMB sources | `6073381fa61b8eb4ca6f4f41ca78aefa9dbaccbf9a8f35d41edd6644cc832c2d` |
+
+Before release, confirm network volume access in the actual background context, unattended access for the current and replacement workers, and an authenticated idle queue. Repeat isolated Samba and Linux reboot acceptance with the shipping code. Validate installation, rollback and UI with one owner. Host sleep and reboot, abrupt power loss and modifying First Aid remain unverified.
+
 ## 4.1.0 · Build 24 · candidate · 2026-12-15
 
 Build 24 fixes the managed Active agent rejecting the explicit foreground `authorize-upgrade` command. The regression case reproduced the refusal before the fix. All 15 Python tests passed after it. The agent, signature, background access and idle checks remain in place. The local arm64 ZIP passed signature continuity, installer byte comparison, extraction and IPC checks. The native suite passed 90 tests with three conditional skips. The synthetic Keychain item and protected Rclone checks passed separately.
