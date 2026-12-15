@@ -33,14 +33,22 @@ final class WorkerLifecycleTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let process = directory.appendingPathComponent("read-only-worker")
-        try Data("#!/bin/sh\nexec /bin/sleep 120\n".utf8).write(to: process)
+        try Data("#!/bin/sh\nexec /bin/sleep 8\n".utf8).write(to: process)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: process.path)
         let spec = MountSpec(id: MountID("fixture"), backend: .smb, mountPoint: "/Volumes/fixture",
                              expectedSource: "//example/fixture")
+        try await assertDeadline(.observe(spec, nil), process: process)
+        let read = ProductionRead(id: MountID("image"), revision: "test", directory: directory.path,
+                                  writer: WriterProof(owner: getpid(), token: UUID(), disposable: true),
+                                  probeDeadline: ProcessInfo.processInfo.systemUptime + 0.12)
+        try await assertDeadline(.productionRead(read), process: process)
+    }
+
+    private func assertDeadline(_ request: IORequest, process: URL) async throws {
         let begin = ContinuousClock.now
         var sawDeadline = false
         var sawExit = false
-        for await event in WorkerProcess(executable: process).run(.observe(spec, nil), timeout: .milliseconds(120),
+        for await event in WorkerProcess(executable: process).run(request, timeout: .milliseconds(120),
                                                                    reply: IOReply.self) {
             switch event {
             case .timedOut: sawDeadline = true

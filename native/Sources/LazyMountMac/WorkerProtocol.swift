@@ -18,9 +18,9 @@ enum IORequest: Codable, Sendable {
     case fixture(FixtureRequest)
     case liveWorkload(MountSpec, [MountSpec], Bool)
 
-    var readOnly: Bool {
+    var cancellableObservation: Bool {
         switch self {
-        case .productionRead(let read): read.writer == nil
+        case .productionRead: true // ImageWriteProbe protects its short mutation window.
         case .observe, .credentialAvailability, .authorizeExisting, .attachedDiskImage: true
         case .createDiskImage, .discardSMBCredential, .prepareSMBCredential, .fixture, .liveWorkload,
                 .productionMutation, .reconcileMutation, .freshSMBCredentialSession: false
@@ -59,7 +59,7 @@ public enum IOWorkerEntry {
             guard data.count <= 8192 else { throw ToolError.invalidReply }
         }
         let request = try JSONDecoder().decode(IORequest.self, from: data)
-        if request.readOnly {
+        if request.cancellableObservation {
             signal(SIGTERM, SIG_DFL)
             signal(SIGINT, SIG_DFL)
         }

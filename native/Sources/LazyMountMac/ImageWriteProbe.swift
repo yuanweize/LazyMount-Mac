@@ -12,6 +12,11 @@ enum ImageWriteProbe {
         defer { close(root) }
         guard try LocalPath.filesystemID(root) == mount.filesystemID else { throw POSIXError(.ESTALE) }
         let name = ".lazymount-check-" + UUID().uuidString
+        // The single-request observer may be terminated while waiting for SMB
+        // or opening the volume. Once admitted, keep the lease through cleanup.
+        // A timeout still invalidates the result even if the signal is ignored.
+        let previous = signal(SIGTERM, SIG_IGN)
+        defer { signal(SIGTERM, previous) }
         try admit(deadline)
         guard mkdirat(root, name, 0o700) == 0 else { throw LocalPath.error() }
         var original = stat()

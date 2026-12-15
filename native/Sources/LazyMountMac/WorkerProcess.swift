@@ -126,7 +126,7 @@ public struct WorkerProcess: Sendable {
         authority: ProductionAuthority? = nil
     ) -> AsyncStream<WorkerEvent<Reply>> {
         AsyncStream { stream in
-            let lifetime = request.readOnly ? ReadOnlyLifetime() : nil
+            let lifetime = request.cancellableObservation ? ReadOnlyLifetime() : nil
             stream.onTermination = { @Sendable reason in
                 if case .cancelled = reason { lifetime?.stop() }
             }
