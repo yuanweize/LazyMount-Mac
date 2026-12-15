@@ -207,12 +207,18 @@ def unpack_update(archive, destination):
             target.chmod(0o755 if mode & 0o111 else 0o644)
 
 
-def version(app):
+def version(app, *, include_build=False):
     info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
     value = info['CFBundleShortVersionString']
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', value):
         raise InstallerError('Invalid version')
-    return tuple(map(int, value.split('.')))
+    release = tuple(map(int, value.split('.')))
+    if not include_build:
+        return release
+    build = info.get('CFBundleVersion')
+    if not isinstance(build, str) or not re.fullmatch(r'[0-9]{1,10}', build):
+        raise InstallerError('Invalid build number')
+    return (*release, int(build))
 
 
 def staged_update(home, archive, tag, digest):
@@ -226,7 +232,8 @@ def staged_update(home, archive, tag, digest):
         if not re.fullmatch(r'\.lazymount-[a-zA-Z0-9_-]+', name) or (apps / name).is_symlink():
             raise InstallerError('Invalid rollback receipt')
         staged = apps / name / 'Previous.app'
-        if version(staged) >= version(current):
+        # Local candidate upgrades can retain the same public release number.
+        if version(staged, include_build=True) >= version(current, include_build=True):
             raise InstallerError('No previous release')
     else:
         path = Path(archive)

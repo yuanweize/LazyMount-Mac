@@ -1,5 +1,6 @@
 """No launchd operations, credentials or installed files."""
 import importlib.util
+import plistlib
 from pathlib import Path
 import tempfile
 import zipfile
@@ -59,6 +60,39 @@ class UpgradeTests(unittest.TestCase):
             installer.swap(home, app.parent / receipt.read_text() / "Previous.app", receipt, True)
             self.assertEqual((app / "version").read_text(), "old")
             self.assertFalse(receipt.exists())
+
+    def test_rollback_compares_numeric_builds_within_a_release(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(installer, "check_update") as check, \
+                patch.object(installer, "replace_update") as replace:
+            home = Path(folder)
+            apps = home / "Applications"
+            current = apps / "LazyMount.app"
+            prior = apps / ".lazymount-test/Previous.app"
+            receipt = apps / ".lazymount-rollback"
+            for app in (current, prior):
+                (app / "Contents").mkdir(parents=True)
+            apps.chmod(0o700)
+            receipt.write_text(prior.parent.name)
+
+            def metadata(app, release, build):
+                (app / "Contents/Info.plist").write_bytes(plistlib.dumps(
+                    dict(CFBundleShortVersionString=release, CFBundleVersion=build)))
+
+            metadata(current, "4.1.0", "27")
+            for release, build in [("4.1.0", "27"), ("4.1.0", "100"), ("4.2.0", "1"),
+                                   ("4.1.0", "invalid"), ("4.1.0", "")]:
+                with self.subTest(release=release, build=build), self.assertRaises(installer.InstallerError):
+                    metadata(prior, release, build)
+                    installer.staged_update(home, "rollback", "", "")
+            check.assert_not_called()
+            replace.assert_not_called()
+            for release, build in [("4.1.0", "21"), ("4.1.0", "9"), ("4.0.0", "99")]:
+                metadata(prior, release, build)
+                installer.staged_update(home, "rollback", "", "")
+                check.assert_called_once_with(home, prior, allow_menu=True)
+                replace.assert_called_once_with(home, prior, receipt, rollback=True)
+                check.reset_mock()
+                replace.reset_mock()
 
     def test_candidate_preflight_requires_actual_access_and_idle(self):
         import json

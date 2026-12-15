@@ -1,5 +1,13 @@
 # LazyMount distribution record
 
+## 4.1.0 · Build 27 · candidate · 2026-12-15
+
+**Deployment pending.** The installer previously rejected a rollback from one 4.1.0 candidate to another because both reported the same release. It now compares numeric build numbers for rollback, preserving the public update version, signature, agent and queue checks. The new regression test reproduced the failure before the change. All 16 Python tests then passed.
+
+The [Build 26 CI run](https://github.com/yuanweize/LazyMount-Mac/actions/runs/49516016577) passed both architecture jobs. Both downloads passed digest, package, signature, executable and installer checks. The optional APFS job was skipped. The local Build 27 package reused those unchanged Swift sources from the **local** Build 26 build. The installed signing requirement matched the extracted package. Runtime, Worker, control, observer and SMB library bytes matched the local predecessor. In a temporary directory, signed bundle copies completed 21 → 27 → 21. All 28 restored files matched and the test receipt was consumed. The harness excluded the running production menu and service from this file swap.
+
+The active Build 21 and candidate still lack confirmed unattended SMB access. Confirm network volume authorization, Keychain access and the live write queue before deployment. Repeat isolated network tests with the candidate. The file swap does not establish production restart, UI or rollback acceptance.
+
 ## 4.1.0 · Build 26 · candidate · 2026-12-15
 
 **Deployment pending.** The installed Build 21 owner retained the original attachment. Two processes verified the bound volume, synchronized a fresh 1 MiB payload, exercised directory creation, rename, modes, symbolic links, extended attributes, locks, Git and SQLite WAL, and verified the same digest before cleanup. The earlier requested remount also preserved data. Neither establishes unattended access or server durability.
