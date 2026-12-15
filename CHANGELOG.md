@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.1.0 · Build 23 · candidate
+## 4.1.0 · Build 24 · candidate
 
 [Recovery and upgrade notes](docs/releases/4.1.0.md)
 

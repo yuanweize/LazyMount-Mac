@@ -1,6 +1,14 @@
 # LazyMount distribution record
 
-## 4.1.0 · Build 23 · candidate · 2026-12-15
+## 4.1.0 · Build 24 · candidate · 2026-12-15
+
+Build 24 fixes the managed Active agent rejecting the explicit foreground `authorize-upgrade` command. The regression case reproduced the refusal before the fix. All 15 Python tests passed after it. The agent, signature, background access and idle checks remain in place. The local arm64 ZIP passed signature continuity, installer byte comparison, extraction and IPC checks. The native suite passed 90 tests with three conditional skips. The synthetic Keychain item and protected Rclone checks passed separately.
+
+The Samba fixture also ran against a disposable Linux VM with persistent ext4 storage. Four different boot IDs confirmed three guest OS restarts. With injected inventory notifications, the Runtime restored both mounts three times and retained the Build 23 payload digest. The fixture now uses the same NativeEvents source as RuntimeMain during outages and only accepts automatic completion records. Production background authorization is still pending.
+
+## 4.1.0 · Build 23 · 2026-12-15
+
+[Branch CI](https://github.com/yuanweize/LazyMount-Mac/actions/runs/49506326859) passed on arm64 and x86_64 at 107a342.
 
 [Release notes](../releases/4.1.0.md) · [Recovery handoff](native-implementation-handoff.md#recovery-acceptance--2026-12-15)
 

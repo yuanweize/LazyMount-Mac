@@ -166,7 +166,9 @@ final class DiskImageSambaTests: XCTestCase {
                         try await Task.sleep(for: .seconds(1))
                         guard let status = await runtime.request(.status).status else { continue }
                         let row = status.mounts.first { $0.id == imageID }
-                        let verified = status.activity.filter { $0.timestamp >= after && $0.message == "operationVerified" }
+                        let verified = status.activity.filter {
+                            $0.timestamp >= after && $0.message == "operationVerified" && $0.automatic == true
+                        }
                         if tick % 10 == 0 {
                             print("SAMBA_APFS_EVIDENCE tick=\(tick) health=\(String(describing: row?.health)) events=\(status.activity.prefix(5).map(\.message))")
                         }
@@ -206,6 +208,14 @@ final class DiskImageSambaTests: XCTestCase {
                     XCTAssertNil(try PrivateFiles.read("fixture-einval", from: state))
                     XCTAssertEqual(try Data(contentsOf: file), payload)
                     print("SAMBA_APFS_EVIDENCE mountedEINVAL=simulated firstEjectRefusal=simulated normalEject=real remount=runtime")
+                    // Match RuntimeMain. From here on, only native events and the
+                    // normal reconciliation timer can trigger automatic recovery.
+                    let sourceEvents = NativeEvents()
+                    sourceEvents.start()
+                    let events = Task {
+                        for await event in sourceEvents.events { await runtime.signal(event) }
+                    }
+                    defer { events.cancel(); sourceEvents.stop() }
                     for cycle in 0..<(environment["LAZYMOUNT_RESTART_FIXTURE"] == "1" ? 3 : 1) {
                         stage = "mounted-disconnect"
                         let start = Date()
@@ -215,14 +225,6 @@ final class DiskImageSambaTests: XCTestCase {
                             try await Task.sleep(for: .milliseconds(100))
                         }
                         guard FileManager.default.fileExists(atPath: ready) else { throw POSIXError(.ETIMEDOUT) }
-                        // Supply OS inventory events only. No mount requests from the harness.
-                        let events = Task {
-                            while !Task.isCancelled {
-                                do { try await Task.sleep(for: .seconds(3)) } catch { return }
-                                await runtime.signal(cycle == 2 ? .wake : .diskChanged)
-                            }
-                        }
-                        defer { events.cancel() }
                         try await waitForHealthy(after: start, requireRecovery: true)
                         mounted = try await Self.verifiedShare(path: sharePoint.path, source: source)
                         guard try DiskImages.identity(path: imagePath, pin: receipt.volumeUUID)?.mountPoint == imagePoint.path else { throw ProductionBackendError.identityChanged }
@@ -233,7 +235,7 @@ final class DiskImageSambaTests: XCTestCase {
                         XCTAssertEqual(try Data(contentsOf: check), newData)
                         try FileManager.default.removeItem(at: check)
                         guard try Data(contentsOf: file) == payload else { throw POSIXError(.EIO) }
-                        print("SAMBA_APFS_EVIDENCE reconnect=runtime readback=passed")
+                        print("SAMBA_APFS_EVIDENCE reconnect=runtime readback=passed events=native elapsed=\(Date().timeIntervalSince(start))")
                     }
                 } catch {
                     await runtime.shutdown()

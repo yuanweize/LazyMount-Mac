@@ -13,6 +13,25 @@ spec.loader.exec_module(installer)
 
 
 class UpgradeTests(unittest.TestCase):
+    def test_foreground_authorization_accepts_managed_active_agent_without_stopping_it(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(installer, "check_update") as check, \
+                patch.object(installer, "verify_candidate_access") as access, patch.object(installer, "call") as call:
+            home = Path(folder)
+            path = home / "Library/LaunchAgents" / (installer.LABEL + ".plist")
+            path.parent.mkdir(parents=True)
+            installer.write_agent(path, installer.launch_agent(home, "a" * 64))
+            original = path.read_bytes()
+            installer.main(home, "authorize-upgrade")
+            candidate = Path(installer.__file__).resolve().parents[1] / ".build/preview/LazyMount.app"
+            check.assert_called_once_with(home, candidate, allow_menu=True)
+            access.assert_called_once_with(home, candidate, authorize=True)
+            self.assertEqual(path.read_bytes(), original)
+            path.chmod(0o644)
+            with self.assertRaises(installer.InstallerError):
+                installer.main(home, "authorize-upgrade")
+            access.assert_called_once()
+            call.assert_not_called()
+
     def test_updates_reject_escape_and_symlinks(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

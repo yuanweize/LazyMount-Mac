@@ -304,7 +304,7 @@ def main(home, mode, revision=None, candidate=None, receipt=None, rollback=False
     elif path.is_file() and not path.is_symlink():
         args = plistlib.loads(path.read_bytes()).get('ProgramArguments', [])
         if len(args) == 3 and args[1] == '--handoff' and re.fullmatch('[a-f0-9]{64}', args[2]):
-            if mode not in ('status', 'restart', 'upgrade'):
+            if mode not in ('status', 'restart', 'upgrade', 'authorize-upgrade'):
                 raise InstallerError('Active job requires an explicit maintenance window')
             revision = args[2]
     active = revision is not None
