@@ -278,6 +278,29 @@ extension ProductionWorker {
             do { try DiskImages.check(command, inheritedLock: STDERR_FILENO) }
             catch ToolError.unsuccessfulCommand {
                 try await offline()
+                // A surviving device can retain the old SMB file handles even
+                // after NetFS has mounted a new session. Check the filesystem
+                // only through a fresh attachment if the resumed mount failed.
+                if resume, configuration.mounts.contains(where: {
+                    $0.backend == .smb && dependencies[$0.id] != nil && path.hasPrefix($0.mountPoint + "/")
+                }) {
+                    guard let entries = try DiskImages.attached(path)?["system-entities"] as? [[String: Any]] else {
+                        throw ProductionBackendError.identityChanged
+                    }
+                    let devices = Set(entries.compactMap { $0["dev-entry"] as? String })
+                    let snapshot = try await NativeInventory().capture()
+                    guard devices.contains("/dev/" + image.wholeDisk),
+                          !snapshot.mounts.contains(where: { devices.contains($0.source) || $0.source == "/dev/" + image.volume })
+                    else { throw ProductionBackendError.busy }
+                    try await offline()
+                    do { try DiskImages.check(["eject", image.wholeDisk], inheritedLock: STDERR_FILENO) }
+                    catch ToolError.unsuccessfulCommand { throw ProductionBackendError.ordinaryReleaseFailed }
+                    guard try DiskImages.attached(path) == nil else { throw ProductionBackendError.releaseFailed }
+                    // Only one retry. Re-enter the normal backing, UUID and location checks.
+                    return try await connect(spec, profile: profile, configuration: configuration, state: state,
+                                             stateURL: stateURL, dependencies: dependencies, resume: false,
+                                             beforeMutation: beforeMutation)
+                }
                 let check = ["verifyVolume", image.volume]
                 let report = try ToolProcess.run(DiskImages.diskutil, check, inheritedLock: STDERR_FILENO)
                 guard report.status != 0 else { throw ProductionBackendError.unsuccessful }
@@ -311,7 +334,8 @@ extension ProductionWorker {
         let checks = lines.filter { $0.hasPrefix("performing fsck_apfs ") }
         let exits = lines.filter { $0.hasPrefix("file system check exit code") }
         let exclusions = ["live mode", "could not freeze", "i/o error", "input/output error", "no space",
-                          "busy", "not responding", "timed out", "unrepairable", "cannot be repaired"]
+                          "busy", "not responding", "timed out", "unrepairable", "cannot be repaired",
+                          "failed to read", "could not read", "00000000-0000-0000-0000-000000000000"]
         return checks == ["performing fsck_apfs -n -x /dev/r" + volume] &&
             exits == ["file system check exit code is 8"] &&
             lines.contains { $0.hasPrefix("error: ") && ($0.contains("invalid") || $0.contains("corrupt")) } &&
@@ -351,7 +375,8 @@ extension ProductionWorker {
     }
 
     static func disconnect(_ spec: MountSpec, profile: StorageProfile, configuration: NativeConfiguration,
-                           state: Int32, expectedID: FilesystemID, allowFallback: Bool = false, beforeMutation: () throws -> Void) async throws {
+                           state: Int32, expectedID: FilesystemID, allowFallback: Bool = false,
+                           disposable: Bool = false, beforeMutation: () throws -> Void) async throws {
         let snapshot = try await NativeInventory().capture()
         let rows = snapshot.mounts.filter { $0.mountPoint == spec.mountPoint }
         guard rows.count == 1, let mounted = rows.first, mounted.filesystemID == expectedID,
@@ -381,7 +406,15 @@ extension ProductionWorker {
                 throw ProductionBackendError.identityChanged
             }
             try beforeMutation()
-            do { try DiskImages.check(["eject", disk.wholeDisk], inheritedLock: STDERR_FILENO) }
+            do {
+                #if DEBUG
+                if disposable, allowFallback, try PrivateFiles.read("fixture-refuse-eject", from: state) != nil {
+                    guard unlinkat(state, "fixture-refuse-eject", 0) == 0 else { throw LocalPath.error() }
+                    throw ToolError.unsuccessfulCommand
+                }
+                #endif
+                try DiskImages.check(["eject", disk.wholeDisk], inheritedLock: STDERR_FILENO)
+            }
             catch ToolError.unsuccessfulCommand {
                 guard allowFallback, spec.authorizedRecovery?.forceDetach == true else {
                     throw ProductionBackendError.ordinaryReleaseFailed

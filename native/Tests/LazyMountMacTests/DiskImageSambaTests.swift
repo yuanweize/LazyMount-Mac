@@ -114,8 +114,10 @@ final class DiskImageSambaTests: XCTestCase {
             pin = receipt.volumeUUID
             XCTAssertGreaterThan(receipt.backingAvailableBytes, receipt.capacityBytes)
             XCTAssertNil(try DiskImages.attached(imagePath))
-            let image = MountSpec(id: imageID, backend: .apfsImage, mountPoint: imagePoint.path,
+            var image = MountSpec(id: imageID, backend: .apfsImage, mountPoint: imagePoint.path,
                                   expectedSource: imagePath, expectedUUID: receipt.volumeUUID, dependencies: [backingID])
+            let testForce = environment["LAZYMOUNT_FIXTURE_FORCE"] == "1"
+            if testForce { image.recovery = .init(binding: image, forceDetach: true, repair: false) }
             let imageProfile = StorageProfile(displayName: "Samba APFS", engine: .diskImages2, provider: .local,
                                               composition: .apfsSparsebundle)
             let composed = try configuration.replacing(mount: image, profile: imageProfile)
@@ -199,15 +201,19 @@ final class DiskImageSambaTests: XCTestCase {
                         $0.message == "operationVerified" }
                     let refusals = recovered?.activity.filter { $0.mount == imageID && $0.timestamp >= faultTime &&
                         $0.message == "ordinaryReleaseFailed" && $0.automatic == true }
-                    XCTAssertEqual(refusals?.count, 1)
-                    XCTAssertGreaterThanOrEqual(try XCTUnwrap(attempts?.first).timestamp.timeIntervalSince(
-                        try XCTUnwrap(refusals?.first).timestamp), 5)
+                    XCTAssertNil(try PrivateFiles.read("fixture-refuse-eject", from: state))
+                    XCTAssertEqual(refusals?.count, testForce ? 0 : 1)
+                    if !testForce {
+                        XCTAssertGreaterThanOrEqual(try XCTUnwrap(attempts?.first).timestamp.timeIntervalSince(
+                            try XCTUnwrap(refusals?.first).timestamp), 5)
+                    }
                     XCTAssertEqual(attempts?.count, 1)
                     XCTAssertEqual(attempts?.first?.cause, .invalidArgument)
                     XCTAssertEqual(attempts?.first?.automatic, true)
                     XCTAssertNil(try PrivateFiles.read("fixture-einval", from: state))
                     XCTAssertEqual(try Data(contentsOf: file), payload)
-                    print("SAMBA_APFS_EVIDENCE mountedEINVAL=simulated firstEjectRefusal=simulated normalEject=real remount=runtime")
+                    let release = testForce ? "forcedDetach" : "normalEject"
+                    print("SAMBA_APFS_EVIDENCE mountedEINVAL=simulated firstEjectRefusal=simulated \(release)=real remount=runtime")
                     // Match RuntimeMain. From here on, only native events and the
                     // normal reconciliation timer can trigger automatic recovery.
                     let sourceEvents = NativeEvents()

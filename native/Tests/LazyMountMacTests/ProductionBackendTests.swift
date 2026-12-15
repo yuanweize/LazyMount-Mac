@@ -32,7 +32,8 @@ final class ProductionBackendTests: XCTestCase {
         let report = "Performing fsck_apfs -n -x /dev/rdisk87s1\nerror: invalid object\nFile system check exit code is 8"
         XCTAssertTrue(ProductionWorker.confirmedOfflineDamage(report, volume: "disk87s1"))
         XCTAssertFalse(ProductionWorker.confirmedOfflineDamage(report, volume: "disk8s1"))
-        for other in ["0", "\nUsing live mode", "\nI/O error", "\nNo space left on device", "\nDevice busy"] {
+        for other in ["0", "\nUsing live mode", "\nI/O error", "\nNo space left on device", "\nDevice busy",
+                      "\nerror: failed to read container superblock", "\nThe volume with UUID 00000000-0000-0000-0000-000000000000 could not be verified completely."] {
             XCTAssertFalse(ProductionWorker.confirmedOfflineDamage(report + other, volume: "disk87s1"))
         }
     }

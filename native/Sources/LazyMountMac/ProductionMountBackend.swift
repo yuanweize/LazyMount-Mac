@@ -452,16 +452,9 @@ enum ProductionWorker {
             }
             if mutation != .mount {
                 guard let expectedID = request.expectedID else { throw ProductionBackendError.identityChanged }
-                #if DEBUG
-                if request.writer.disposable, fallback, spec.backend == .apfsImage,
-                   try PrivateFiles.read("fixture-refuse-eject", from: directory) != nil {
-                    try startMutation()
-                    guard unlinkat(directory, "fixture-refuse-eject", 0) == 0 else { throw LocalPath.error() }
-                    throw ProductionBackendError.ordinaryReleaseFailed
-                }
-                #endif
                 try await disconnect(spec, profile: profile, configuration: config, state: directory,
-                                     expectedID: expectedID, allowFallback: fallback, beforeMutation: startMutation)
+                                     expectedID: expectedID, allowFallback: fallback,
+                                     disposable: request.writer.disposable, beforeMutation: startMutation)
             }
             #if DEBUG
             if request.writer.disposable, fallback, spec.backend == .apfsImage,
