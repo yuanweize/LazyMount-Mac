@@ -39,10 +39,15 @@ To remove this observation job run `python3 native/scripts/install-runtime.py un
 
 ## Upgrade an Active dedicated agent
 
+Build 29 adds a noninteractive rehearsal. Quit the menu client, leave the Runtime running and run `python3 native/scripts/install-runtime.py check-upgrade` against the signed preview. It checks the identities, configuration, worker access, queues and installed Runtime without stopping the job. A failed check blocks replacement. When Rclone is offline, diagnose the existing owner and restore its normal mount first. An empty cache directory alone cannot establish queue health. Never start a second writer.
+
+Use the signed `lazymountctl status` for per-volume `recovery` evidence. Dates are ISO 8601. The last connection requires a typed, verified mount or remount in the retained journal. Older services lack scheduling metadata. `refresh` requests an observation, `retry ID` requests the same guarded mount as `mount ID`, and `reconnect ID` requests a normal remount. A submitted operation still needs verification.
+
 For a previously migrated installation with the same signing pin, verify reads and idle transfers, avoid new writes and quit the menu app. Keep the original LaunchAgent and configuration. Run the following as the login user.
 
 ```bash
 bash native/scripts/build-preview-app.sh &&
+python3 native/scripts/install-runtime.py check-upgrade &&
 python3 native/scripts/install-runtime.py upgrade &&
 python3 native/scripts/install-runtime.py status &&
 open "$HOME/Applications/LazyMount.app" --args --open-manager

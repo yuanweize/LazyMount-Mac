@@ -35,6 +35,8 @@ A login item can reopen a share. LazyMount remembers **which volume depends on w
 
 **Team Cloud** can recover independently. The 4.1 candidate marks a readable drive with an unknown queue as degraded. Open **Transfers** to see what is still waiting.
 
+In the [Build 29 candidate](docs/releases/4.1.0.md), open **Recovery** for the last recorded error, the next scheduled attempt and the status of each dependency. **Refresh** checks all connections. **Retry** requests a mount for an absent volume. **Reconnect** requests a normal remount through the same safety checks as the command line. **Security** checks this build’s worker access to Keychain separately from the live service and network connection.
+
 <br clear="right">
 
 ### Follow the arrow to connect. Reverse it to disconnect.

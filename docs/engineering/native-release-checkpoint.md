@@ -1,5 +1,28 @@
 # LazyMount distribution record
 
+## 4.1.0 · Build 29 · local arm64 candidate · 2026-12-18
+
+**Hold deployment.** Source through `12ab9bc`. The final local ZIP SHA-256 is `d463c28e84cac0df22436c45054cb7f4a183579194fa3379475206e584c46b2f`. Local signing only. The installed 4.1.0 Build 21 dedicated LaunchAgent retained its original PID throughout. At the final check it was active with automatic maintenance on, the menu closed, all three volumes absent, zero pending operations and manual holds for SMB and Rclone. No production bootout, forced detach, repair, TCC reset, cache edit, additional authorization or secondary writer.
+
+### Target observations
+
+- Menu, Runtime and worker designated requirements matched their corresponding binaries across Builds 21, 27, 28 and 29. The worker code hash changed from 21 to 27 and again to 28. Builds 28 and 29 shared that worker hash. The existing grant was sufficient for new Build 29 processes to read both configured items without interaction in the current login. Build 21 read SMB and reported the Rclone probe as unsupported.
+- Service/account matches and ACL metadata were inspected without exporting secrets. The owner query succeeded but did not establish a named owner. Both item records included the installed worker path. The SMB partition list contained both tested worker hashes. The Rclone control item included the candidate hash and lacked the installed hash. This is a plausible contributor to the installed mount failure. The old worker returns a generic authentication error and other causes remain possible.
+- One ordinary Rclone request returned `authenticationUnavailable`. No Rclone process or authenticated live queue was available. The final `install-runtime.py check-upgrade` exited 1 with the offline Rclone message. Empty local VFS metadata cannot substitute for authenticated telemetry.
+- SMB port reachability and a successful Keychain read preceded a NetAuth session wait. The installed Runtime recorded one manual and three automatic `workerTimedOut` results, reconciled the reservations and stopped retrying. No server login or TCC denial was established. The dependent APFS image remained offline.
+
+### Isolated acceptance evidence
+
+| Check | Result and boundary |
+| --- | --- |
+| Swift | 99 discovered, 97 passed, 2 skipped in the combined run. The two skipped tests passed separately with the dedicated Samba and protected Rclone fixtures. Local APFS remount, synthetic SMB item, catalog and NFS round trip passed. An initial binary copy failed on an execute-only system Rclone. The rerun used the verified pinned v1.72.1 archive without changing system permissions. |
+| Storage | Loopback Samba with interruptions and restart produced three autonomous recoveries with verified readback in 7.79, 8.07 and 6.93 seconds. Post-remount 4096-byte SHA-256 was `f965b526538d757ca2d6114af6517c57cbcb3650b71d8cfb92046a04ef2f566b`. Separate WebDAV replay recovered one dirty entry in 8.035 seconds with matching bytes and zero queued. |
+| Lifecycle | 14 signed IPC checks passed, including duplicate rejection and a manually relaunched private observer after abrupt termination retaining pause and revision. 18 Python tests passed, including preflight and receipt failure recovery. |
+| Package | Strict deep signature, SHA-256 sidecar, embedded installer equality and signed temporary file swap 21 → 29 → 21 passed. All 28 original files matched and the rollback receipt was consumed. No live service was switched. |
+| UI | Isolated Debug bundle used packaged resources. English, Simplified Chinese and German light/dark settings were captured at 900 × 640. At 730 × 505 German About links initially clipped, then wrapped on retest. Window reopening retained the page. A disposable defaults domain retained the Dock and language choices across launch and menu access remained available with the Dock hidden. No real login registration was changed. Compiler and bundle checks covered 405 entries across nine languages, including 15 invariant keys. |
+
+Open acceptance includes unattended login after reboot, repeat-prompt behavior across sessions, dedicated-to-bundled migration, actual launchd crash restart, sleep/wake, interface changes, production SMB/APFS and Rclone recovery, a live upgrade and rollback, independent translation review and both distribution architectures. See the [engineering handoff](native-implementation-handoff.md).
+
 ## 4.1.0 · Build 28 · candidate · 2026-12-18
 
 **Deployment blocked safely.** Build 28 changes the candidate's authorization result from the ambiguous `authenticationUnavailable` to `keychainAuthorizationRequired` when the signed candidate worker cannot read the existing managed SMB item without user interaction. The installed Build 21 worker still has a separate current path; this result does not prove a mount or server login. `install-runtime.py upgrade` initially stopped at its preflight with the matching user-action message before any bootout or replacement. After the owner explicitly approved the foreground `authorize-upgrade` action, the Build 28 worker's subsequent noninteractive SMB credential check returned `{"production":{}}`. The same authorization flow then stopped at `Candidate could not verify the Rclone queue`, because the Rclone volume is absent/offline. The installed Build 21 bundle remained in place and the `org.lazymount.native` LaunchAgent remained running (PID 1193).

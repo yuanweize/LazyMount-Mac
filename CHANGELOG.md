@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.1.0 · Build 29 · candidate
+
+- Show recovery history, retry deadlines, parent volume health and manual holds in Recovery and CLI status. Only a verified mount or remount can supply a connection time.
+- Refresh the login approval state on return from System Settings. Keep the existing service owner, confirm a service stop and refuse one with unresolved write activity.
+- Check saved credentials without prompting. Keep foreground authorization explicit. Report an offline Rclone mount separately from missing credentials and uncertain transfers.
+- Add a noninteractive `check-upgrade` and restore the previous bundle on rollback receipt errors. The installed Build 21 remains in service. See the [verification record](docs/engineering/native-release-checkpoint.md).
+
 ## 4.1.0 · Build 28 · candidate
 
 [Recovery and upgrade notes](docs/releases/4.1.0.md)
