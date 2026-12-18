@@ -18,6 +18,20 @@ struct RuntimeJournal: Codable {
 
     init() {}
 
+    mutating func recordFailure(_ message: String, for id: MountID) {
+        var schedule = recovery[id.rawValue] ?? RecoverySchedule()
+        if ["identityChanged", "permissionDenied", "authenticationUnavailable", "keychainAuthorizationRequired",
+            "offlineCheckFailed", "repairFailed", "releaseFailed", "capacityExceeded", "unsafeTarget"].contains(message) {
+            schedule.recordFailure(.unknown, now: Date(), cooldown: 300, jitter: 0)
+        } else {
+            schedule.recordRecoveryFailure(now: Date(), transient: [
+                "busy", "writesOrHandlesUnverified", "transportUnavailable", "backingStorageUnavailable",
+                "relatedOperationInProgress", "evidenceExpired", "dependencyChanged"
+            ].contains(message))
+        }
+        recovery[id.rawValue] = schedule
+    }
+
     init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         guard try values.decode(Int.self, forKey: .schema) == schema else {

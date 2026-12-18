@@ -52,16 +52,39 @@ public struct RuntimeActivity: Codable, Sendable, Identifiable {
     public let message: String
     public let automatic: Bool?
     public let cause: FailureKind?
+    public let mutation: Mutation?
 
     public init(id: UUID = UUID(), timestamp: Date = Date(), mount: MountID?, message: String,
-                automatic: Bool? = nil, cause: FailureKind? = nil) {
+                automatic: Bool? = nil, cause: FailureKind? = nil, mutation: Mutation? = nil) {
         self.id = id
         self.timestamp = timestamp
         self.mount = mount
         self.message = message
         self.automatic = automatic
         self.cause = cause
+        self.mutation = mutation
     }
+}
+
+public struct RecoveryState: Codable, Sendable, Equatable {
+    public let requiresAction: Bool
+    public let suppressed: Bool
+    public let nextRetry: Date?
+
+    public init(schedule: RecoverySchedule?, suppressed: Bool, automatic: Bool) {
+        // A cooldown permits a future attempt. Only the manual hold has no deadline.
+        requiresAction = schedule?.nextRetry == nil && schedule?.permitsAttempt(at: .now) == false
+        self.suppressed = suppressed
+        nextRetry = automatic && !suppressed ? schedule?.nextRetry : nil
+    }
+}
+
+public struct RecoveryDetails: Encodable, Sendable, Equatable {
+    public let state: RecoveryState?
+    public let lastConnected: Date?
+    public let lastError: String?
+    public let failedAt: Date?
+    public let unresolvedError: String?
 }
 
 public struct RuntimeStatus: Codable, Sendable {
@@ -71,15 +94,33 @@ public struct RuntimeStatus: Codable, Sendable {
     public let automaticMounting: Bool
     public let activity: [RuntimeActivity]
     public let generation: UInt64
+    public let recovery: [String: RecoveryState]?
+
+    /// Activity is newest first. Older runtimes have no schedule or mutation
+    /// metadata. An untyped success could be an eject, never infer a connection.
+    public func details(for id: MountID) -> RecoveryDetails {
+        let events = activity.filter { $0.mount == id }
+        let connected = events.first {
+            $0.message == "operationVerified" && ($0.mutation == .mount || $0.mutation == .normalRemount)
+        }
+        let failure = events.first {
+            !["operationAccepted", "operationVerified", "journalReconciled"].contains($0.message)
+        }
+        return RecoveryDetails(state: recovery?[id.rawValue], lastConnected: connected?.timestamp,
+                               lastError: failure?.message, failedAt: failure?.timestamp,
+                               unresolvedError: failure?.id == events.first?.id ? failure?.message : nil)
+    }
 
     public init(mode: RuntimeMode, mounts: [MountSnapshot], activeOperations: [RuntimeOperation],
-                automaticMounting: Bool, activity: [RuntimeActivity], generation: UInt64) {
+                automaticMounting: Bool, activity: [RuntimeActivity], generation: UInt64,
+                recovery: [String: RecoveryState]? = nil) {
         self.mode = mode
         self.mounts = mounts
         self.activeOperations = activeOperations
         self.automaticMounting = automaticMounting
         self.activity = activity
         self.generation = generation
+        self.recovery = recovery
     }
 }
 

@@ -57,6 +57,7 @@ with tempfile.TemporaryDirectory(prefix='lazymount-runtime-test.', dir='/private
     try:
         before = exchange(address, {'status': {}})['status']
         assert before['mode'] == 'observe' and before['automaticMounting']
+        assert before['recovery'] == {}
         assert not exchange(address, {'setAutomaticMounting': {'_0': False}})
         original = exchange(address, {'configuration': {}})
         activation = {'activateFreshInstallation': {'expectedRevision': original['revision']}}
@@ -90,6 +91,7 @@ with tempfile.TemporaryDirectory(prefix='lazymount-runtime-test.', dir='/private
     try:
         persisted = exchange(address, {'status': {}})['status']
         assert persisted['mode'] == 'observe' and not persisted['automaticMounting']
+        assert persisted['recovery'] == {}
         assert exchange(address, {'configuration': {}})['revision'] == changed['revision']
     finally:
         assert stop(second) == 0

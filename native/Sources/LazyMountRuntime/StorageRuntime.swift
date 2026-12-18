@@ -126,9 +126,17 @@ actor StorageRuntime {
                 rows.append(.pendingRecovery(id))
             }
             guard source === coordinator else { return RuntimeResponse(error: "configurationChanged") }
+            var recovery = [String: RecoveryState]()
+            for row in rows {
+                let profile = configuration.configuration.profile(for: row.id)
+                recovery[row.id.rawValue] = RecoveryState(schedule: journal.recovery[row.id.rawValue],
+                    suppressed: journal.suppressed.contains(row.id),
+                    automatic: mode == .active && journal.automatic && profile?.enabled == true &&
+                        profile?.autoMount == true && !journal.pending.contains { $0.mount == row.id })
+            }
             return RuntimeResponse(status: RuntimeStatus(mode: mode, mounts: rows,
                 activeOperations: journal.pending, automaticMounting: journal.automatic,
-                activity: journal.activity, generation: generation), revision: configuration.revision)
+                activity: journal.activity, generation: generation, recovery: recovery), revision: configuration.revision)
         case .configuration:
             return RuntimeResponse(configuration: configuration.configuration, revision: configuration.revision)
         case .refresh:
@@ -446,19 +454,10 @@ actor StorageRuntime {
                 else { changed.suppressed.remove(operation.mount) }
             }
         } else if operation.mutation != .normalUnmount {
-            var schedule = changed.recovery[operation.mount.rawValue] ?? RecoverySchedule()
-            if ["identityChanged", "permissionDenied", "authenticationUnavailable", "offlineCheckFailed",
-                "repairFailed", "releaseFailed", "capacityExceeded", "unsafeTarget"].contains(message) {
-                schedule.recordFailure(.unknown, now: Date(), cooldown: 300, jitter: 0)
-            } else {
-                schedule.recordRecoveryFailure(now: Date(), transient: [
-                    "busy", "writesOrHandlesUnverified", "transportUnavailable", "backingStorageUnavailable",
-                    "relatedOperationInProgress", "evidenceExpired", "dependencyChanged"
-                ].contains(message))
-            }
-            changed.recovery[operation.mount.rawValue] = schedule
+            changed.recordFailure(message, for: operation.mount)
         }
-        append(RuntimeActivity(mount: operation.mount, message: message, automatic: !manual, cause: cause), to: &changed)
+        append(RuntimeActivity(mount: operation.mount, message: message, automatic: !manual,
+                               cause: cause, mutation: operation.mutation), to: &changed)
         _ = save(changed)
         generation &+= 1
         if stopping {

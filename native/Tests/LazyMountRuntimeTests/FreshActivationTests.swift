@@ -6,6 +6,46 @@ import LazyMountIPC
 @testable import LazyMountRuntime
 
 final class FreshActivationTests: XCTestCase {
+    func testCredentialFailuresPersistWithoutAutomaticRetries() throws {
+        let id = MountID("a")
+        for error in ["keychainAuthorizationRequired", "authenticationUnavailable"] {
+            var journal = RuntimeJournal()
+            journal.recordFailure(error, for: id)
+            let saved = try JSONDecoder().decode(RuntimeJournal.self, from: JSONEncoder().encode(journal))
+            let schedule = try XCTUnwrap(saved.recovery["a"])
+            XCTAssertTrue(RecoveryState(schedule: schedule, suppressed: false, automatic: true).requiresAction)
+            XCTAssertNil(schedule.nextRetry)
+            XCTAssertFalse(schedule.permitsAttempt(at: .distantFuture))
+        }
+        var journal = RuntimeJournal()
+        journal.recordFailure("transportUnavailable", for: id)
+        let schedule = try XCTUnwrap(journal.recovery["a"])
+        XCTAssertNotNil(RecoveryState(schedule: schedule, suppressed: false, automatic: true).nextRetry)
+        XCTAssertNil(RecoveryState(schedule: schedule, suppressed: true, automatic: true).nextRetry)
+        XCTAssertNil(RecoveryState(schedule: schedule, suppressed: false, automatic: false).nextRetry)
+    }
+
+    func testRecoveryHistoryAcrossRuntimeVersions() throws {
+        let id = MountID("a")
+        func details(_ events: [RuntimeActivity]) throws -> RecoveryDetails {
+            let status = RuntimeStatus(mode: .active, mounts: [], activeOperations: [], automaticMounting: true,
+                                       activity: events, generation: 1)
+            return try JSONDecoder().decode(RuntimeStatus.self, from: JSONEncoder().encode(status)).details(for: id)
+        }
+        let old = RuntimeActivity(mount: id, message: "operationVerified")
+        let error = RuntimeActivity(mount: id, message: "authenticationUnavailable")
+        let failed = try details([error, old])
+        XCTAssertNil(failed.lastConnected)
+        XCTAssertNil(failed.state)
+        XCTAssertEqual(failed.unresolvedError, error.message)
+        let connected = RuntimeActivity(mount: id, message: "operationVerified", mutation: .normalRemount)
+        let eject = RuntimeActivity(mount: id, message: "operationVerified", mutation: .normalUnmount)
+        let recovered = try details([eject, connected, error, old])
+        XCTAssertNil(recovered.unresolvedError)
+        XCTAssertEqual(recovered.lastError, error.message)
+        XCTAssertEqual(recovered.lastConnected, connected.timestamp)
+    }
+
     func testHandoffRequiresCleanAbsenceOrVerifiedKernelMount() {
         let local = MountSpec(id: MountID("a"), backend: .smb, mountPoint: "/Volumes/test", expectedSource: "//example/test")
         let cloud = MountSpec(id: MountID("b"), backend: .rclone, mountPoint: "/Volumes/cloud", expectedSource: "example")

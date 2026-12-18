@@ -20,6 +20,7 @@ struct PublicStatus: Encodable {
         let pending: Activity
         let transfers: TransferSnapshot?
         let reason: String
+        let recovery: RecoveryDetails
     }
     let checks: [Check]
 
@@ -28,7 +29,8 @@ struct PublicStatus: Encodable {
             let o = $0.observation
             return Check(health: $0.health, presence: o.presence, read: o.probe, write: o.writeProbe ?? .unknown,
                          writeBack: o.writeBack, failure: o.failure,
-                         pending: o.dirtyWrites, transfers: o.transfers, reason: $0.reason)
+                         pending: o.dirtyWrites, transfers: o.transfers, reason: $0.reason,
+                         recovery: value.details(for: $0.id))
         }
         mode = value.mode
         generation = value.generation
@@ -84,14 +86,14 @@ case [], ["status"]: request = .status
 case ["refresh"]: request = .refresh
 case ["pause"]: request = .setAutomaticMounting(false)
 case ["resume"]: request = .setAutomaticMounting(true)
-case _ where args.count == 2 && args[0] == "mount":
+case _ where args.count == 2 && ["mount", "retry"].contains(args[0]):
     request = .operation(MountID(args[1]), .mount)
 case _ where args.count == 2 && args[0] == "unmount":
     request = .operation(MountID(args[1]), .normalUnmount)
 case _ where args.count == 2 && args[0] == "reconnect":
     request = .operation(MountID(args[1]), .normalRemount)
 default:
-    FileHandle.standardError.write(Data("Usage: lazymountctl status|refresh|pause|resume|dependencies|engine-capabilities|migration-preview|mount ID|unmount ID|reconnect ID\n".utf8))
+    FileHandle.standardError.write(Data("Usage: lazymountctl status|refresh|pause|resume|dependencies|engine-capabilities|migration-preview|mount ID|retry ID|unmount ID|reconnect ID\n".utf8))
     exit(64)
 }
 
@@ -104,6 +106,7 @@ do {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     if let status = response.status {
+        encoder.dateEncodingStrategy = .iso8601
         print(String(decoding: try encoder.encode(PublicStatus(status)), as: UTF8.self))
     } else {
         print(String(decoding: try encoder.encode(response), as: UTF8.self))
