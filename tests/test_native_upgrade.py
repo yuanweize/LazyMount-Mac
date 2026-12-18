@@ -24,6 +24,13 @@ class UpgradeTests(unittest.TestCase):
             path.parent.mkdir(parents=True)
             installer.write_agent(path, installer.launch_agent(home, "a" * 64))
             status.return_value = dict(inProgress=0, checks=[dict(pending="idle")])
+            access.return_value = 1
+            with self.assertRaisesRegex(installer.InstallerError, "every required Rclone queue"):
+                installer.main(home, "check-upgrade")
+            stop.assert_not_called()
+            check.reset_mock()
+            access.reset_mock()
+            access.return_value = 0
             installer.main(home, "check-upgrade")
             check.assert_called_once_with(home, None)
             access.assert_called_once_with(home, Path(installer.__file__).resolve().parents[1] / ".build/preview/LazyMount.app")
@@ -79,6 +86,23 @@ class UpgradeTests(unittest.TestCase):
             self.assertEqual((app / "version").read_text(), "old")
             self.assertFalse(receipt.exists())
 
+    def test_failed_receipt_restores_original_before_bootstrap(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(installer, "check_update"):
+            home = Path(folder)
+            app = home / "Applications/LazyMount.app"
+            app.mkdir(parents=True)
+            (app / "version").write_text("old")
+            stage = home / "new.app"
+            stage.mkdir()
+            (stage / "version").write_text("new")
+            receipt = app.parent / ".lazymount-rollback"
+            receipt.mkdir()
+            for rollback in (False, True):
+                with self.assertRaises(OSError):
+                    installer.swap(home, stage, receipt, rollback)
+                self.assertEqual((app / "version").read_text(), "old")
+                self.assertTrue(receipt.is_dir())
+
     def test_rollback_compares_numeric_builds_within_a_release(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(installer, "check_update") as check, \
                 patch.object(installer, "replace_update") as replace:
@@ -129,7 +153,7 @@ class UpgradeTests(unittest.TestCase):
             sample = dict(dirtyWrites="idle", presence="mounted", failure="none", transfers=queue)
             for rclone in (good, reply(production=dict(error="unsupported"))):
                 run.side_effect = [good, rclone, reply(observation=sample)]
-                installer.verify_candidate_access(home, home)
+                self.assertEqual(installer.verify_candidate_access(home, home), 1)
             run.side_effect = [good, good, reply(observation=dict(presence="absent"))]
             with self.assertRaisesRegex(installer.InstallerError, "Rclone is offline"):
                 installer.verify_candidate_access(home, home)
@@ -173,7 +197,7 @@ class UpgradeTests(unittest.TestCase):
                          dict(checks=[dict(pending="active")]), dict(checks=[dict(pending="unknown")])]:
             with self.assertRaises(installer.InstallerError):
                 installer.require_idle({**status, **override}, True)
-        for value in [{}, *[{**queue, field: 1} for field in queue]]:
+        for value in [{}, [], {**queue, "queued": False}, *[{**queue, field: 1} for field in queue]]:
             check["transfers"] = value
             with self.assertRaises(installer.InstallerError):
                 installer.require_idle(status, True)

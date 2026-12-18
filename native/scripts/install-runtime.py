@@ -135,6 +135,7 @@ def verify_candidate_access(home, candidate, *, authorize=False):
     raw = (state / 'config.json').read_bytes()
     config = json.loads(raw)
     worker = candidate / 'Contents/MacOS/lazymount-io'
+    verified_queues = 0
     for mount in config['mounts']:
         key = mount['id']['rawValue']
         profile = config.get('profiles', {}).get(key, {})
@@ -175,11 +176,13 @@ def verify_candidate_access(home, candidate, *, authorize=False):
                 raise InstallerError('Candidate could not verify the Rclone queue')
             require_idle(dict(inProgress=0, checks=[dict(pending=sample.get('dirtyWrites'),
                                                          transfers=sample['transfers'])]), True)
+            verified_queues += 1
     if raw != (state / 'config.json').read_bytes():
         raise InstallerError('Configuration changed during preflight')
+    return verified_queues
 
 
-def require_idle(status, active):
+def require_idle(status, active, expected_queues=0):
     if status.get('inProgress') != 0:
         raise InstallerError('Wait for pending operations')
     if not active:
@@ -187,13 +190,21 @@ def require_idle(status, active):
     checks = status.get('checks')
     if not isinstance(checks, list) or not checks:
         raise InstallerError('No verified storage checks available')
+    observed_queues = 0
     for item in checks:
         if item.get('pending') != 'idle':
             raise InstallerError('Wait for confirmed idle write-back')
         queue = item.get('transfers')
-        if queue is not None and (queue.get('cacheFull') is not False or any(
-                queue.get(field) != 0 for field in ('errors', 'queued', 'uploads'))):
+        if queue is None:
+            continue
+        if not isinstance(queue, dict) or queue.get('cacheFull') is not False or any(
+                type(queue.get(field)) is not int or queue[field] != 0 for field in ('errors', 'queued', 'uploads')):
             raise InstallerError('Resolve outstanding transfers before maintenance')
+        observed_queues += 1
+    # Older public status responses omit mount IDs. Require at least as many
+    # idle queues as the individually authenticated candidate probes.
+    if observed_queues < expected_queues:
+        raise InstallerError('Installed service cannot confirm every required Rclone queue')
 
 
 def unpack_update(archive, destination):
@@ -267,9 +278,8 @@ def replace_update(home, staged, receipt, rollback=False):
     args = plistlib.loads(plist.read_bytes())['ProgramArguments']
     revision = args[2] if len(args) == 3 and args[1] == '--handoff' else None
     verify_agent(plist, launch_agent(home, revision))
-    if revision is not None:
-        verify_candidate_access(home, staged)
-    require_idle(runtime_status(home, revision is not None), revision is not None)
+    queues = verify_candidate_access(home, staged) if revision is not None else 0
+    require_idle(runtime_status(home, revision is not None), revision is not None, queues)
     print('ready', flush=True)
     if sys.stdin.readline().strip() != 'install':
         raise InstallerError('Cancelled')
@@ -292,19 +302,24 @@ def swap(home, staged, receipt, rollback):
     copy = stash / 'Staged.app'
     call(['/usr/bin/ditto', str(staged), str(copy)], timeout=90)
     check_update(home, copy)
+    marker = stash / 'receipt'
+    if not rollback:
+        marker.write_text(stash.name)
     app.rename(previous)
     try:
         copy.rename(app)
+        if rollback:
+            receipt.unlink(missing_ok=True)
+        else:
+            marker.replace(receipt)
     except OSError:
+        # No new service has been launched here. Restore the original bundle
+        # before the caller's finally block bootstraps the dedicated job.
+        if not copy.exists():
+            app.rename(copy)
         previous.rename(app)
         raise
     print('Rollback bundle:', previous)
-    if not rollback:
-        marker = stash / 'receipt'
-        marker.write_text(stash.name)
-        marker.replace(receipt)
-    else:
-        receipt.unlink(missing_ok=True)
 
 
 def main(home, mode, revision=None, candidate=None, receipt=None, rollback=False):
@@ -348,6 +363,7 @@ def main(home, mode, revision=None, candidate=None, receipt=None, rollback=False
         print('Native observation LaunchAgent removed')
         return
     if mode in ('restart', 'upgrade', 'check-upgrade'):
+        queues = 0
         if not path.exists():
             raise InstallerError('Install the LaunchAgent first')
         if mode in ('upgrade', 'check-upgrade'):
@@ -356,9 +372,9 @@ def main(home, mode, revision=None, candidate=None, receipt=None, rollback=False
                 raise InstallerError('Unsafe installation directory')
             check_update(home, candidate)
             if active:
-                verify_candidate_access(home, candidate or Path(__file__).resolve().parents[1] / '.build/preview/LazyMount.app')
+                queues = verify_candidate_access(home, candidate or Path(__file__).resolve().parents[1] / '.build/preview/LazyMount.app')
         status = runtime_status(home, active)
-        require_idle(status, active)
+        require_idle(status, active, queues)
         if mode == 'check-upgrade':
             print('Upgrade preflight passed. Installed service unchanged.')
             return
