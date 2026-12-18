@@ -2,6 +2,10 @@
 
 This chronology summarizes development checkpoints, repository changes and validation records. The public native snapshot follows the [last Shell tree](https://github.com/yuanweize/LazyMount-Mac/tree/8f27904). The 26 intermediate commits through local reference cb12faf, experimental observer, original Codex sessions, logs, personal screenshots and migration backups remain private. Local build numbers identify milestones. Only published tags identify downloadable releases.
 
+## 2026-12-18 · Build 28 candidate, authorization diagnosis narrowed
+
+Build 28 separates a noninteractive signed-worker Keychain authorization denial from a missing saved credential. The candidate reports `keychainAuthorizationRequired`; the installer stops before stopping the active service and directs the user to the explicit foreground Security action. Settings now keeps General, Recovery, Security and About as native sidebar destinations, with Diagnostics and Updates as contextual destinations; “Open UI at login” is explicitly separate from the background service lifecycle. The candidate archive passed deep signature verification, 95 Swift tests (0 failures; 8 conditional environment skips) and 16 Python tests. The installed Build 21 service remains the active owner; all three configured volumes were absent/offline at collection. No candidate install, service restart, Keychain mutation, TCC reset, physical mount, sleep/wake, fault injection or production recovery was attempted. See [the distribution checkpoint](native-release-checkpoint.md) for precise preflight evidence and the remaining user-approval and live acceptance gates.
+
 | Date and stage | Problem and change | Evidence and limits |
 | --- | --- | --- |
 | 2026-10-25 · 3.x | A forced ownership option changed access at the root of an existing image. Restore default ownership and separate the modern image path. | [Historical validation](https://github.com/yuanweize/LazyMount-Mac/blob/8f27904/docs/validation-v3.md) describes the earlier environment. |

@@ -1,5 +1,13 @@
 # LazyMount distribution record
 
+## 4.1.0 · Build 28 · candidate · 2026-12-18
+
+**Deployment blocked safely.** Build 28 changes the candidate's authorization result from the ambiguous `authenticationUnavailable` to `keychainAuthorizationRequired` when the signed candidate worker cannot read the existing managed SMB item without user interaction. The installed Build 21 worker still has a separate current path; this result does not prove a mount or server login. The candidate's noninteractive worker returned that new result against the current configuration. `install-runtime.py upgrade` stopped at its preflight with the matching user-action message before any bootout or replacement. The installed Build 21 bundle remained in place and the `org.lazymount.native` LaunchAgent remained running (PID 1193).
+
+The local arm64 Build 28 app and package passed deep strict signature verification. The full local Swift suite executed 95 tests with 0 failures and 8 explicitly conditional skips; the skipped environment integrations are not acceptance evidence. The 16 Python migration and upgrade tests passed, including the new approval-versus-missing-credential preflight messages. The settings navigation regression confirms General, Recovery, Security and About are sidebar destinations rather than one six-item segmented control.
+
+All three configured volumes were absent/offline in the active runtime status at collection time. No candidate installation, service restart, Keychain write, TCC reset, physical mount, actual sleep/wake, network fault injection or production recovery was performed. To proceed, use the explicit foreground Security action to request Keychain approval for the Build 28 candidate, then re-run noninteractive preflight and test the actual SMB and Rclone paths in a backed-up, idle target context.
+
 ## 4.1.0 · Build 27 · candidate · 2026-12-15
 
 **Deployment pending.** The installer previously rejected a rollback from one 4.1.0 candidate to another because both reported the same release. It now compares numeric build numbers for rollback, preserving the public update version, signature, agent and queue checks. The new regression test reproduced the failure before the change. All 16 Python tests then passed.

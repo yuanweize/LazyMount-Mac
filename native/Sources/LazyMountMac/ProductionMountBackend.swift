@@ -582,7 +582,10 @@ enum ProductionWorker {
 
     static func classify(_ error: Error) -> ProductionBackendError {
         if let error = error as? ProductionBackendError { return error }
-        if let error = error as? NetFSError, [EAUTH, -25300, -25308, -25293].contains(error.status) {
+        if let error = error as? NetFSError, [errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled].contains(error.status) {
+            return .keychainAuthorizationRequired
+        }
+        if let error = error as? NetFSError, [EAUTH, errSecItemNotFound].contains(error.status) {
             return .authenticationUnavailable
         }
         if let error = error as? NetFSError, [EPERM, EACCES].contains(error.status) { return .permissionDenied }

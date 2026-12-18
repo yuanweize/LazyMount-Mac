@@ -165,7 +165,12 @@ def verify_candidate_access(home, candidate, *, authorize=False):
             require_idle(dict(inProgress=0, checks=[dict(pending=sample.get('dirtyWrites'),
                                                          transfers=sample['transfers'])]), True)
         elif reply.get('production') != {}:
-            raise InstallerError('Candidate lacks unattended SMB access. Check Keychain in Security.')
+            error = reply.get('production', {}).get('error')
+            if error == 'keychainAuthorizationRequired':
+                raise InstallerError('Candidate needs a user-approved Keychain grant. Open Security and choose Restore Keychain Access.')
+            if error == 'authenticationUnavailable':
+                raise InstallerError('Candidate cannot read the saved SMB credential. Reconnect the share in Security; the active service was not changed.')
+            raise InstallerError('Candidate lacks unattended SMB access. Check Security diagnostics before replacing the active service.')
     if raw != (state / 'config.json').read_bytes():
         raise InstallerError('Configuration changed during preflight')
 

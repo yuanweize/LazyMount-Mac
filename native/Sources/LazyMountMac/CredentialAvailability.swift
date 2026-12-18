@@ -6,26 +6,45 @@ import OSLog
 /// Runs the existing-credential check in the same helper used by a mount.
 /// Only counts and classified errors leave the helper.
 public enum CredentialAvailability {
+    public enum BackgroundAccessStatus: String, Sendable, Equatable {
+        /// The signed, noninteractive worker read its configured credential.
+        case verified
+        /// The item exists, but macOS requires an interactive Keychain approval.
+        case keychainAuthorizationRequired
+        /// The configured credential is missing or was rejected; this is not a TCC prompt.
+        case credentialUnavailable
+        /// The worker did not produce a classified answer in time.
+        case unavailable
+
+        public var isVerified: Bool { self == .verified }
+    }
+
     private static let log = Logger(subsystem: "org.lazymount.native", category: "smb-authorization")
     /// Prompt only on a user gesture. A second noninteractive worker checks
     /// whether the grant actually survives the end of the first process.
-    public static func backgroundAccess(_ id: MountID, revision: String, authorize: Bool = false) async -> Bool {
+    public static func backgroundAccess(_ id: MountID, revision: String,
+                                        authorize: Bool = false) async -> BackgroundAccessStatus {
         let request = ProductionRead(id: id, revision: revision, directory: NativeConfiguration.directory.path)
         let worker = WorkerProcess()
         for prompt in authorize ? [true, false] : [false] {
-            var passed = false
+            var outcome: BackgroundAccessStatus?
             let check: IORequest = prompt ? .authorizeExisting(request) : .credentialAvailability(request)
             for await event in worker.run(check, timeout: .seconds(prompt ? 90 : 5), reply: IOReply.self) {
                 switch event {
-                case .timedOut: return false
-                case .exited(let result):
-                    guard let reply = (try? result.get())?.production, reply.error == nil else { return false }
-                    passed = true
+                case .timedOut: return .unavailable
+                case .exited(let workerResult):
+                    guard let reply = (try? workerResult.get())?.production else { return .unavailable }
+                    switch reply.error {
+                    case nil: outcome = .verified
+                    case .keychainAuthorizationRequired: outcome = .keychainAuthorizationRequired
+                    case .authenticationUnavailable: outcome = .credentialUnavailable
+                    default: outcome = .unavailable
+                    }
                 }
             }
-            if !passed { return false }
+            guard outcome == .verified else { return outcome ?? .unavailable }
         }
-        return true
+        return .verified
     }
 
     public static func existingSMB(worker: WorkerProcess = WorkerProcess()) async throws -> [String: Int] {

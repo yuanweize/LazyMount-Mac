@@ -9,6 +9,14 @@ final class SafetyGateTests: XCTestCase {
     let nas = MountID("nas"), image = MountID("image")
     let uuid = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
 
+    func testSettingsUsePrimarySidebarDestinationsInsteadOfAnOverflowingSegment() {
+        XCTAssertEqual(ManagerPage.primarySettings, [.general, .recovery, .security, .about])
+        for page in ManagerPage.primarySettings + [.diagnostics, .updates] {
+            XCTAssertTrue(page.tabs.isEmpty)
+        }
+        XCTAssertEqual(ManagerPage.storage.tabs, [.storage, .diskImages, .topology])
+    }
+
     func testReleaseOrdering() {
         XCTAssertTrue(Releases.newer("v4.10.0", than: "4.9.9"))
         for tag in ["4.2.0", "v4.0.0", "v4.1.0", "v4.01.1", "v4.2.0-rc", "v5.0.0/other"] {

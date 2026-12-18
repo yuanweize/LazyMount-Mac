@@ -24,6 +24,8 @@ struct GeneralPreferences: View {
                 if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
             }
         }))
+        Text("This controls the menu UI only. The background mounting service has its own lifecycle below.")
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         if !problem.isEmpty { Text(verbatim: problem).foregroundStyle(.orange) }
         Picker("Language after relaunch", selection: $language) {
             Text("System").tag("")

@@ -4,7 +4,7 @@ import Foundation
 public enum ProductionBackendError: String, Codable, Error, Sendable {
     case writerBusy, unauthorized, configurationChanged, unsupported, unsafeTarget
     case identityChanged, dependencyChanged, busy, pendingWrites, unsuccessful
-    case operationRecoveryRequired, invalidReply, authenticationUnavailable
+    case operationRecoveryRequired, invalidReply, authenticationUnavailable, keychainAuthorizationRequired
     case transportUnavailable, permissionDenied, capacityExceeded, offlineCheckFailed, repairFailed, ordinaryReleaseFailed, releaseFailed
 }
 

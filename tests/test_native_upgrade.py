@@ -112,6 +112,7 @@ class UpgradeTests(unittest.TestCase):
             run.side_effect = [good, reply(observation=sample)]
             installer.verify_candidate_access(home, home)
             denied = reply(production=dict(error="authenticationUnavailable"))
+            approval = reply(production=dict(error="keychainAuthorizationRequired"))
             run.reset_mock()
             run.side_effect = [denied, good, good, denied, good, reply(observation=sample)]
             installer.verify_candidate_access(home, home, authorize=True)
@@ -121,6 +122,12 @@ class UpgradeTests(unittest.TestCase):
             run.side_effect = [denied, good, denied]
             with self.assertRaises(installer.InstallerError):
                 installer.verify_candidate_access(home, home, authorize=True)
+            run.side_effect = [approval]
+            with self.assertRaisesRegex(installer.InstallerError, "user-approved Keychain grant"):
+                installer.verify_candidate_access(home, home)
+            run.side_effect = [denied]
+            with self.assertRaisesRegex(installer.InstallerError, "cannot read the saved SMB credential"):
+                installer.verify_candidate_access(home, home)
             for answers in ([reply(production=dict(error="authenticationUnavailable"))],
                             [good, reply(observation={**sample, "transfers": None})],
                             [good, reply(observation={**sample, "dirtyWrites": "unknown"})],

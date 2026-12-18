@@ -127,6 +127,15 @@ final class ProductionBackendTests: XCTestCase {
         XCTAssertEqual(ProductionWorker.classify(NetFSError(status: EAUTH)), .authenticationUnavailable)
     }
 
+    func testKeychainApprovalIsNotReportedAsCredentialFailure() {
+        XCTAssertEqual(ProductionWorker.classify(NetFSError(status: errSecInteractionNotAllowed)),
+                       .keychainAuthorizationRequired)
+        XCTAssertEqual(ProductionWorker.classify(NetFSError(status: errSecAuthFailed)),
+                       .keychainAuthorizationRequired)
+        XCTAssertEqual(ProductionWorker.classify(NetFSError(status: errSecItemNotFound)),
+                       .authenticationUnavailable)
+    }
+
     func testInternetPasswordPrefersExactShareAndNonDefaultPortInDisposableKeychain() throws {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }

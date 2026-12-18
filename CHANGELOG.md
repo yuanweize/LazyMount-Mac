@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.1.0 · Build 28 · candidate
+
+[Recovery and upgrade notes](docs/releases/4.1.0.md)
+
+- Distinguish a missing/rejected SMB credential from a Keychain approval that the signed background worker still needs. Upgrade preflight now preserves the active owner and tells the user which repair path applies.
+- Replace the six-item Settings segmented control with native sidebar destinations for General, Recovery, Security and About. Keep diagnostics and updates as contextual support actions.
+- State explicitly that opening the UI at login is independent of the background mounting service.
+- Candidate only: Build 21 remains installed. No background SMB mount, sleep/wake or production upgrade claim is added by this change.
+
 ## 4.1.0 · Build 24 · candidate
 
 [Recovery and upgrade notes](docs/releases/4.1.0.md)
