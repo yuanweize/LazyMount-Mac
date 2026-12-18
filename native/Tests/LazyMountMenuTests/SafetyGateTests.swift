@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import LazyMountIPC
 @testable import LazyMountCore
 @testable import LazyMountMenu
 
@@ -13,8 +14,28 @@ final class SafetyGateTests: XCTestCase {
         XCTAssertEqual(ManagerPage.primarySettings, [.general, .recovery, .security, .about])
         for page in ManagerPage.primarySettings + [.diagnostics, .updates] {
             XCTAssertTrue(page.tabs.isEmpty)
+            XCTAssertEqual(page.navigationTitle, page.title)
         }
+        XCTAssertNotEqual(ManagerPage.recovery.navigationTitle, ManagerPage.general.navigationTitle)
         XCTAssertEqual(ManagerPage.storage.tabs, [.storage, .diskImages, .topology])
+    }
+
+    func testStopRequiresKnownCleanRcloneQueue() {
+        let spec = MountSpec(id: nas, backend: .rclone, mountPoint: "/Volumes/test")
+        func allowed(_ queue: TransferSnapshot?) -> Bool {
+            let observation = Observation(presence: .mounted, dirtyWrites: .idle, transfers: queue)
+            let snapshot = MountSnapshot(id: nas, health: .healthy, observation: observation,
+                                         revision: 1, observedAt: Date(), reason: "test")
+            let row = VolumeRow(spec: spec, name: "test", enabled: true, engine: "test",
+                                snapshot: snapshot, operationID: nil, mutation: nil)
+            let status = RuntimeStatus(mode: .active, mounts: [snapshot], activeOperations: [],
+                                       automaticMounting: true, activity: [], generation: 1)
+            return RuntimeControls.safeToStop(status, rows: [row])
+        }
+        XCTAssertFalse(allowed(nil))
+        XCTAssertFalse(allowed(.init(queued: 1, uploads: 0, errors: 0, cacheBytes: 16, cacheFull: false)))
+        XCTAssertFalse(allowed(.init(queued: 0, uploads: 0, errors: 1, cacheBytes: 16, cacheFull: false)))
+        XCTAssertTrue(allowed(.init(queued: 0, uploads: 0, errors: 0, cacheBytes: 16, cacheFull: false)))
     }
 
     func testReleaseOrdering() {
@@ -22,6 +43,23 @@ final class SafetyGateTests: XCTestCase {
         for tag in ["4.2.0", "v4.0.0", "v4.1.0", "v4.01.1", "v4.2.0-rc", "v5.0.0/other"] {
             XCTAssertFalse(Releases.newer(tag, than: "4.1.0"))
         }
+    }
+
+    func testOlderRuntimeCredentialFailureExplainsAbsenceWithoutEnablingRetry() {
+        let failure = RuntimeActivity(mount: nas, message: "authenticationUnavailable")
+        let status = RuntimeStatus(mode: .active, mounts: [], activeOperations: [],
+                                   automaticMounting: true, activity: [failure], generation: 1)
+        let spec = MountSpec(id: nas, backend: .smb, mountPoint: "/Volumes/test", expectedSource: "//example/test")
+        let absent = MountSnapshot(id: nas, health: .offline, observation: Observation(presence: .absent),
+                                   revision: 1, observedAt: Date(), reason: "mount absent")
+        let row = VolumeRow(spec: spec, name: "test", enabled: true, engine: "test",
+                            snapshot: absent, operationID: nil, mutation: nil, recovery: status.details(for: nas))
+        XCTAssertEqual(row.status, "Waiting for credentials")
+        XCTAssertEqual(row.symbol, "lock.fill")
+        XCTAssertFalse(row.permits(.mount))
+        var online = rows(nas: smb(), image: apfs())[0]
+        online.recovery = row.recovery
+        XCTAssertFalse(online.waitingForCredential)
     }
 
     private func rows(nas nasObservation: Observation, image imageObservation: Observation,

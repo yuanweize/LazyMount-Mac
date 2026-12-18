@@ -16,7 +16,7 @@ enum ManagerPage: String, CaseIterable, Identifiable {
         }
     }
 
-    var navigationTitle: LocalizedStringKey { section == .general ? "Settings" : section.title }
+    var navigationTitle: LocalizedStringKey { section == .general ? title : section.title }
     var tabs: [ManagerPage] {
         switch section {
         case .storage: [.storage, .diskImages, .topology]
@@ -200,7 +200,7 @@ struct StorageManagerView: View {
                     navigationLink(.transfers, short: short)
                     sectionLabel("Tools")
                     ForEach([ManagerPage.benchmark, .activity]) { navigationLink($0, short: short) }
-                    sectionLabel("System")
+                    sectionLabel("Settings")
                     ForEach(ManagerPage.primarySettings) { navigationLink($0, short: short) }
                 }.padding(.horizontal, 9).padding(.vertical, 3)
             }.scrollIndicators(.hidden)
@@ -659,8 +659,6 @@ struct StorageManagerView: View {
                 }
             }
             GroupCard(title: "Support", symbol: "lifepreserver") {
-                Text("Diagnostics and updates are kept out of the daily settings path.")
-                    .foregroundStyle(.secondary)
                 HStack {
                     Button("Diagnostics") { model.page = .diagnostics }
                     Button("Updates") { model.page = .updates }
@@ -681,7 +679,13 @@ struct StorageManagerView: View {
                 Toggle("Auto-connect and recover", isOn: Binding(
                     get: { model.automatic == true }, set: { model.setAutomatic($0) }
                 )).disabled(model.service != .active)
-                Button("Show Activity") { model.page = .activity }
+                HStack {
+                    Button("Refresh", action: model.refresh)
+                    Button("Show Activity") { model.page = .activity }
+                }
+            }
+            ForEach(model.rows.sorted { $0.waitingForCredential && !$1.waitingForCredential }) { row in
+                recoveryDetails(row)
             }
             ForEach(model.rows.filter { $0.spec.backend == .apfsImage }) { row in
                 GroupCard(title: "Disk Images", symbol: "internaldrive") {
@@ -712,17 +716,77 @@ struct StorageManagerView: View {
         }
     }
 
+    private func recoveryError(_ code: String) -> Text {
+        switch code {
+        case "keychainAuthorizationRequired": Text("Keychain approval required")
+        case "authenticationUnavailable": Text("Waiting for credentials")
+        case "permissionDenied": Text("Access denied")
+        case "workerTimedOut": Text("Check timed out")
+        case "transportUnavailable": Text("Connection failed")
+        case "identityChanged", "identityUnverified": Text("Identity mismatch")
+        default: Text(verbatim: code)
+        }
+    }
+
+    private func recoveryDetails(_ row: VolumeRow) -> some View {
+        GroupCard(title: row.protocolName, symbol: "externaldrive") {
+            LabeledContent(row.name) { StatusLabel(row: row) }
+            ForEach(model.rows.filter { row.spec.dependencies.contains($0.id) }) { parent in
+                LabeledContent {
+                    StatusLabel(row: parent)
+                } label: {
+                    Label(parent.name, systemImage: "arrow.turn.down.right")
+                }
+                .foregroundStyle(.secondary)
+            }
+            if let info = row.recovery {
+                if let date = info.lastConnected {
+                    LabeledContent("Last connected", value: date.formatted())
+                }
+                if let error = info.lastError, let date = info.failedAt {
+                    LabeledContent("Last error") {
+                        VStack(alignment: .trailing) {
+                            recoveryError(error).help(Text(verbatim: error)).textSelection(.enabled)
+                            Text(date.formatted()).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if let next = info.state?.nextRetry, next > Date() {
+                    LabeledContent("Next retry", value: next.formatted(date: .abbreviated, time: .standard))
+                }
+            }
+            if row.health != .healthy {
+                HStack {
+                    if row.waitingForCredential {
+                        Button("Security") { model.page = .security }
+                    }
+                    if row.presence == .absent {
+                        Button("Retry") { model.operate(row.id, .mount) }
+                            .disabled(model.service != .active || !row.permits(.mount))
+                    } else if row.presence == .mounted {
+                        Button("Reconnect") { model.operate(row.id, .normalRemount) }
+                            .disabled(model.service != .active || !row.permits(.normalRemount))
+                    }
+                }
+            }
+        }
+    }
+
     private var security: some View {
         settings {
             GroupCard(title: "Background authorization", symbol: "checkmark.shield") {
-                LabeledContent("Service") { Text(model.service.title) }
-                Text("LazyMount checks the saved credential with its signed background worker. It never resets macOS privacy decisions automatically.")
+                LabeledContent("Background service") { Text(model.service.title) }
+                Text("Keychain access and network volume access are separate permissions.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button("Open Login Items Settings") { SMAppService.openSystemSettingsLoginItems() }
+                FilesAndFoldersButton()
             }
             GroupCard(title: "Credentials", symbol: "key") {
+                Text("Keychain checks use this app’s worker. A successful check does not confirm access by another build or a network login.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 LabeledContent("SMB authentication") { Text("macOS Keychain") }
                 ForEach(model.rows.filter { $0.spec.backend == .smb }) { row in
+                    LabeledContent(row.name) { StatusLabel(row: row) }
                     if let revision = model.revision, let smb = model.configuration?.profile(for: row.id)?.smb {
                         BackgroundAccess(row: row, revision: revision, managed: smb.credential != nil) { result in
                             if result.isVerified { unavailableKeys.remove(row.id) } else { unavailableKeys.insert(row.id) }
@@ -792,7 +856,7 @@ struct StorageManagerView: View {
                 Link("License", destination: Releases.home.appendingPathComponent("blob/main/LICENSE"))
                 Link("Issues", destination: Releases.home.appendingPathComponent("issues"))
             }
-            Button("Open Diagnostics") { model.page = .diagnostics }
+            Button("Diagnostics") { model.page = .diagnostics }
         }
         .surface(42)
         .frame(maxWidth:.infinity,maxHeight:.infinity)
@@ -890,6 +954,16 @@ struct StorageManagerView: View {
     }
 }
 
+private struct FilesAndFoldersButton: View {
+    var body: some View {
+        Button("Files and Folders…") {
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") {
+                NSWorkspace.shared.open(url)
+            }
+        }
+    }
+}
+
 private struct BackgroundAccess: View {
     let row: VolumeRow
     let revision: String
@@ -915,13 +989,16 @@ private struct BackgroundAccess: View {
                 }
             }
             if accessible == .keychainAuthorizationRequired && managed {
-                Text("macOS requires you to approve the saved LazyMount Keychain item before the background service can read it.")
+                Text("Allow the saved LazyMount item in Keychain to restore unattended access.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button("Restore Keychain Access…") { Task { await check(true) } }.disabled(working)
             } else if accessible == .credentialUnavailable {
-                Text("The saved credential is missing or rejected. Reconnect this share to save a new credential; no system permission was changed.")
+                Text(row.spec.backend == .smb
+                     ? "The saved password is unavailable. You can enter it for LazyMount instead."
+                     : "Check the Rclone control credential in Keychain.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            Button("Check again") { Task { await check(false) } }.disabled(working)
         }.task { await check(false) }
     }
     private func check(_ interactive: Bool) async {
@@ -1044,11 +1121,7 @@ private struct VolumeInspector: View {
                     if row.mutation != nil { Text(row.status) } else { Text("None") }
                 }
                 if row.snapshot?.observation.failure == .permission {
-                    Button("Files and Folders…") {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    }
+                    FilesAndFoldersButton()
                 }
                 if row.health != .healthy {
                     Button("Check again", action: model.refresh)

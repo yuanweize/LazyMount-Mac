@@ -1,4 +1,5 @@
 import AppKit
+import LazyMountCore
 import LazyMountIPC
 import LazyMountMac
 import ServiceManagement
@@ -6,25 +7,42 @@ import SwiftUI
 
 struct GeneralPreferences: View {
     @AppStorage("showDock") private var dock = false
-    @State private var login = SMAppService.mainApp.status == .enabled
+    @State private var login = SMAppService.mainApp.status
+    @State private var changing = false
     @State private var problem = ""
     @AppStorage("languagePreference") private var language = ""
     var body: some View {
         Toggle("Show Dock icon", isOn: $dock).onChange(of: dock) {
             NSApp.setActivationPolicy($0 ? .regular : .accessory)
         }
-        Toggle("Open UI at login", isOn: Binding(get: { login }, set: { enabled in
+        Toggle(isOn: Binding(get: { login == .enabled }, set: { enabled in
+            guard !changing else { return }
+            changing = true
             Task {
+                defer { changing = false }
                 do {
                     if enabled { try SMAppService.mainApp.register() }
                     else { try await SMAppService.mainApp.unregister() }
                     problem = ""
                 } catch { problem = error.localizedDescription }
-                login = SMAppService.mainApp.status == .enabled
-                if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+                login = SMAppService.mainApp.status
             }
-        }))
-        Text("This controls the menu UI only. The background mounting service has its own lifecycle below.")
+        })) {
+            HStack {
+                Text("Open UI at login")
+                if login == .notFound { Text("Service unavailable").foregroundStyle(.orange) }
+                if login == .requiresApproval { Text("Action required").foregroundStyle(.orange) }
+            }
+        }
+        .disabled(changing || login == .requiresApproval || login == .notFound)
+        .onAppear { login = SMAppService.mainApp.status }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            login = SMAppService.mainApp.status
+        }
+        if login == .requiresApproval {
+            Button("Open Login Items Settings") { SMAppService.openSystemSettingsLoginItems() }
+        }
+        Text("Opening the menu at login does not control background mounting.")
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         if !problem.isEmpty { Text(verbatim: problem).foregroundStyle(.orange) }
         Picker("Language after relaunch", selection: $language) {
@@ -42,40 +60,82 @@ struct GeneralPreferences: View {
 struct RuntimeControls: View {
     @ObservedObject var model: MenuModel
     @State private var busy = false
+    @State private var confirmingStop = false
+    @State private var approval = false
     @State private var errorText = ""
     private var running: Bool { model.service == .active || model.service == .observing }
 
     var body: some View {
         HStack {
-            Button { change(start: !running) } label: {
+            Button {
+                if running { confirmingStop = true }
+                else { change(start: true) }
+            } label: {
                 if running { Text("Stop background service") } else { Text("Start background service") }
-            }.disabled(busy || model.service == .connecting)
+            }.disabled(busy || model.service == .connecting || (!running && approval))
             Button("Open Login Items Settings") { SMAppService.openSystemSettingsLoginItems() }
         }
+        .onAppear { refreshApproval() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshApproval()
+        }
+        .confirmationDialog("Stop background service", isPresented: $confirmingStop, titleVisibility: .visible) {
+            Button("Stop background service", role: .destructive) { change(start: false) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Automatic connections and recovery will stop until you restart the service.")
+        }
+        if approval { Text("Action required").foregroundStyle(.orange) }
         if !errorText.isEmpty { Text(verbatim: errorText).foregroundStyle(.orange) }
+    }
+
+    static var installedAgent: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/LaunchAgents/org.lazymount.native.plist")
+    }
+
+    static var hasInstalledAgent: Bool {
+        var info = stat()
+        return lstat(installedAgent.path, &info) == 0 || errno != ENOENT
+    }
+
+    private func refreshApproval() {
+        approval = SMAppService.agent(plistName: "org.lazymount.native.bundled.plist").status == .requiresApproval
+    }
+
+    static func safeToStop(_ status: RuntimeStatus, rows: [VolumeRow]) -> Bool {
+        guard status.activeOperations.isEmpty else { return false }
+        return status.mounts.allSatisfy { snapshot in
+            let observation = snapshot.observation
+            guard observation.dirtyWrites == .idle else { return false }
+            if let queue = observation.transfers {
+                return queue.queued == 0 && queue.uploads == 0 && queue.errors == 0 && !queue.cacheFull
+            }
+            guard observation.presence != .absent else { return true }
+            guard let row = rows.first(where: { $0.id == snapshot.id }) else { return false }
+            return row.spec.backend != .rclone
+        }
     }
 
     private func change(start: Bool) {
         busy = true
         errorText = ""
         Task {
-            defer { busy = false; model.refresh() }
+            defer { busy = false; refreshApproval(); model.refresh() }
             do {
                 if !start {
                     guard let status = try await RuntimeClient().request(.status).status,
-                          status.activeOperations.isEmpty,
-                          status.mounts.allSatisfy({ $0.observation.dirtyWrites == .idle })
+                          Self.safeToStop(status, rows: model.rows)
                     else { throw POSIXError(.EBUSY) }
                 }
-                let plist = FileManager.default.homeDirectoryForCurrentUser
-                    .appendingPathComponent("Library/LaunchAgents/org.lazymount.native.plist")
+                let plist = Self.installedAgent
                 let bundled = SMAppService.agent(plistName: "org.lazymount.native.bundled.plist")
-                if FileManager.default.fileExists(atPath: plist.path) {
-                    guard bundled.status != .enabled else { throw POSIXError(.EBUSY) }
+                if Self.hasInstalledAgent {
+                    guard bundled.status != .enabled && bundled.status != .requiresApproval else { throw POSIXError(.EBUSY) }
                     try await Task.detached { try Self.manageAgent(plist, start: start) }.value
                 } else if start {
+                    guard bundled.status == .notRegistered else { throw POSIXError(.EBUSY) }
                     try bundled.register()
-                    if bundled.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
                 } else if bundled.status == .enabled { try await bundled.unregister() }
                 else { throw POSIXError(.ENOENT) }
             } catch { errorText = error.localizedDescription }

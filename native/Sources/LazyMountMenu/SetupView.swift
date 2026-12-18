@@ -104,6 +104,10 @@ struct SetupView: View {
 
     private func enable() {
         guard model.service == .unavailable else { return }
+        guard !RuntimeControls.hasInstalledAgent else {
+            message = "Start the existing background service in General."
+            return
+        }
         working = true
         message = nil
         defer { working = false; model.refresh() }

@@ -147,6 +147,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
               target.lastPathComponent.hasPrefix("lazymount-ui.") else { return }
         try? await Task.sleep(for: .seconds(2))
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            if CommandLine.arguments.contains("--inspect-settings") {
+                for page in ManagerPage.primarySettings {
+                    model.page = page
+                    await captureWindow(StorageManagerView(model: model).background(Color(nsColor: .windowBackgroundColor)),
+                                        width: 900, height: 640, appearance: appearance,
+                                        file: target.appendingPathComponent("\(page.rawValue)-\(name).png"))
+                }
+                continue
+            }
             model.page = .overview
             await captureWindow(StorageManagerView(model: model).background(Color(nsColor: .windowBackgroundColor)),
                                 width: 1030, height: 660,

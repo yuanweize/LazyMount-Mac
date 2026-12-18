@@ -45,6 +45,13 @@ struct VolumeRow: Identifiable, Equatable {
     let snapshot: MountSnapshot?
     let operationID: UUID?
     let mutation: Mutation?
+    var recovery: RecoveryDetails?
+
+    var waitingForCredential: Bool {
+        guard enabled, !stale, health == .offline, mutation == nil, recovery?.state?.suppressed != true,
+              let error = recovery?.unresolvedError else { return false }
+        return ["authenticationUnavailable", "keychainAuthorizationRequired"].contains(error)
+    }
 
     var id: MountID { spec.id }
     var protocolName: LocalizedStringKey {
@@ -79,6 +86,7 @@ struct VolumeRow: Identifiable, Equatable {
 
     var status: LocalizedStringKey {
         if snapshot?.observation.failure == .recoveryRequired { return "Recovery required" }
+        if health == .blocked && mutation != nil { return "Blocked" }
         if let mutation {
             switch mutation {
             case .mount: return "Connecting"
@@ -109,6 +117,12 @@ struct VolumeRow: Identifiable, Equatable {
             if o.probe == .failed { return "Read failed" }
         }
         if !enabled && health == .offline { return "Disabled" }
+        if health == .offline {
+            if recovery?.state?.suppressed == true { return "Paused" }
+            if waitingForCredential { return "Waiting for credentials" }
+            if recovery?.state?.requiresAction == true { return "Action required" }
+            if recovery?.unresolvedError == "transportUnavailable" { return "Waiting for network" }
+        }
         if readableWithUnknownQueue {
             return "Readable · Queue unknown"
         }
@@ -125,9 +139,10 @@ struct VolumeRow: Identifiable, Equatable {
     }
 
     var tint: Color {
+        if health == .blocked { return .red }
         if mutation != nil { return .blue }
         if !enabled { return .secondary }
-        if readableWithUnknownQueue { return .orange }
+        if waitingForCredential || readableWithUnknownQueue { return .orange }
         switch health {
         case .healthy: return .green
         case .degraded: return .orange
@@ -138,8 +153,10 @@ struct VolumeRow: Identifiable, Equatable {
     }
 
     var symbol: String {
+        if health == .blocked { return "exclamationmark.octagon.fill" }
         if mutation != nil { return "arrow.trianglehead.clockwise.rotate.90" }
         if !enabled { return "pause.circle" }
+        if waitingForCredential { return "lock.fill" }
         if readableWithUnknownQueue { return "questionmark.circle.fill" }
         switch health {
         case .healthy: return "checkmark.circle.fill"
@@ -583,7 +600,7 @@ final class MenuModel: ObservableObject {
         if automatic != status.automaticMounting { automatic = status.automaticMounting }
         if let configuration {
             publishRows(configuration: configuration, snapshots: status.mounts,
-                        operations: status.activeOperations)
+                        operations: status.activeOperations, runtime: status)
         }
         let nextActivity = status.activity.map {
             ManagerActivity(id: $0.id, timestamp: $0.timestamp, mount: $0.mount, message: $0.message,
@@ -594,7 +611,7 @@ final class MenuModel: ObservableObject {
     }
 
     private func publishRows(configuration: NativeConfiguration, snapshots: [MountSnapshot],
-                             operations: [RuntimeOperation] = []) {
+                             operations: [RuntimeOperation] = [], runtime: RuntimeStatus? = nil) {
         let next = Self.withPermissions(configuration.mounts.map { spec in
             let profile = configuration.profile(for: spec.id)
             let operation = operations.first { $0.mount == spec.id }
@@ -611,7 +628,8 @@ final class MenuModel: ObservableObject {
             }
             return VolumeRow(spec: spec, name: profile?.displayName ?? fallbackName,
                              enabled: profile?.enabled ?? true, engine: engine, snapshot: snapshot,
-                             operationID: operation?.id, mutation: operation?.mutation)
+                             operationID: operation?.id, mutation: operation?.mutation,
+                             recovery: runtime?.details(for: spec.id))
         })
         if next != rows { rows = next }
     }
@@ -710,7 +728,10 @@ final class MenuModel: ObservableObject {
             presence: .mounted, filesystem: "apfs", uuid: uuid, verifiedImageIdentity: specs[1].expectedSource,
             probe: showcase ? .passed : .unknown, filesystemID: FilesystemID(1, 101), backendVersion: "DiskImages2",
             capacity: VolumeCapacity(totalBytes: 750_000_000_000, availableBytes: 242_000_000_000)))
-        if showcase {
+        let settings = CommandLine.arguments.contains("--inspect-settings")
+        if settings {
+            _ = try? await coordinator.observe(cloud, Observation(presence: .absent, handles: .idle, dirtyWrites: .idle))
+        } else if showcase {
             _ = try? await coordinator.observe(cloud, Observation(
                 presence: .mounted, filesystem: "nfs", source: specs[2].expectedSource,
                 probe: .passed, dirtyWrites: .idle, filesystemID: FilesystemID(1, 102),
@@ -723,7 +744,11 @@ final class MenuModel: ObservableObject {
         }
         configuration = config
         service = showcase ? .observing : .unavailable
-        publishRows(configuration: config, snapshots: await coordinator.snapshots())
+        let snapshots = await coordinator.snapshots()
+        let history = RuntimeStatus(mode: .observe, mounts: snapshots, activeOperations: [], automaticMounting: false,
+            activity: [RuntimeActivity(mount: cloud, message: "keychainAuthorizationRequired", mutation: .mount)],
+            generation: 1)
+        publishRows(configuration: config, snapshots: snapshots, runtime: settings ? history : nil)
         publishQuick()
     }
     #endif
