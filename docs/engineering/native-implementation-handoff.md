@@ -2,6 +2,10 @@
 
 This chronology summarizes development checkpoints, repository changes and validation records. The public native snapshot follows the [last Shell tree](https://github.com/yuanweize/LazyMount-Mac/tree/8f27904). The 26 intermediate commits through local reference cb12faf, experimental observer, original Codex sessions, logs, personal screenshots and migration backups remain private. Local build numbers identify milestones. Only published tags identify downloadable releases.
 
+## 2026-12-18 · Build 29 published, local upgrade blocked
+
+[v4.1.0](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.0) is public. See the [tag manifest](build-29.json) and [distribution checks](native-release-checkpoint.md). The installed Build 21 worker's code hash matched the system ACL partition denial at the earlier failed Rclone request. The signed local Build 29 worker passed both noninteractive credential checks. The installed owner still needs Rclone access and an authenticated idle queue. Do not retry authorization for the replacement when its checks already pass. Recheck the existing owner after targeted user authorization and run the [signed upgrade preflight](../../native/README.md#upgrade-an-active-dedicated-agent). Preserve the installation on failure. Confirm SMB session access separately.
+
 ## 2026-12-18 · Build 29 candidate, owner unchanged
 
 The [release checkpoint](native-release-checkpoint.md) supersedes Build 28 for current acceptance. Keep the existing dedicated LaunchAgent. The menu reads service health over IPC, reads UI login registration from [SMAppService](https://developer.apple.com/documentation/servicemanagement/smappservice/status-swift.enum/requiresapproval) on activation, and applies the Dock preference independently. Setup refuses a second bundled registration when the dedicated agent file exists. Migration between job types, login after reboot and launchd crash supervision still require a safe target session. Do not remove the old job to test onboarding.

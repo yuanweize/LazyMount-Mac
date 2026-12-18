@@ -2,7 +2,11 @@
 
 ## 4.1.0 · Build 29 · distribution and installation
 
-[Release notes](../releases/4.1.0.md) · [Branch workflow](https://github.com/yuanweize/LazyMount-Mac/actions/runs/50320424916)
+[Release](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.0) · [Release notes](../releases/4.1.0.md) · [Manifest](build-29.json) · [Branch workflow](https://github.com/yuanweize/LazyMount-Mac/actions/runs/50320424916) · [Tag workflow](https://github.com/yuanweize/LazyMount-Mac/actions/runs/50320982421)
+
+Published 2026-12-18 at 15:10 UTC. GitHub Latest and its public redirect resolved to v4.1.0 at commit `5b03765`. Both tag runners passed 91 Swift tests with eight conditional skips, 18 Python tests and packaged IPC. Apple silicon also passed isolated Rclone status and replay with zero queued after restart. The manual APFS job was skipped.
+
+Both tag artifacts matched their GitHub digests. Both ZIPs passed sidecars, version checks, architecture and strict ad hoc signature checks for six binaries each, bundle verification, license and installer comparison and nine-language catalog checks. The extracted arm64 Runtime passed all 14 isolated IPC checks. All 225 SMB source entries matched the pinned trees. Anonymous downloads of all four assets matched the staging files byte for byte. The downloaded SHA256SUMS verified both ZIPs and the source archive.
 
 The requested public distribution uses the two native tag builds and matching SMB sources. Keep the locally signed ZIP private. The public release does not lift the deployment hold on the existing dedicated agent. The local acceptance results below apply to the pinned build. Physical login, sleep/wake, production recovery and the live upgrade remain open. The isolated Linux guest reboot results below are from earlier builds.
 
