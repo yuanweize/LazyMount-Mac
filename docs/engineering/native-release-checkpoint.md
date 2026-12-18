@@ -1,5 +1,13 @@
 # LazyMount distribution record
 
+## 4.1.0 · Build 29 · distribution and installation
+
+[Release notes](../releases/4.1.0.md) · [Branch workflow](https://github.com/yuanweize/LazyMount-Mac/actions/runs/50320424916)
+
+The requested public distribution uses the two native tag builds and matching SMB sources. Keep the locally signed ZIP private. The public release does not lift the deployment hold on the existing dedicated agent. The local acceptance results below apply to the pinned build. Physical login, sleep/wake, production recovery and the live upgrade remain open. The isolated Linux guest reboot results below are from earlier builds.
+
+The system security log at the earlier failed Rclone request records an ACL partition mismatch for the exact installed worker code hash, followed by authorization denial in the worker. The replacement worker passes both credential probes. The installed version only implements foreground authorization for SMB. Preserve the running owner and all cache data until the existing Rclone mount can report an authenticated idle queue and the installer passes. SMB session timeout remains a separate issue.
+
 ## 4.1.0 · Build 29 · local arm64 candidate · 2026-12-18
 
 **Hold deployment.** Source through `12ab9bc`. The final local ZIP SHA-256 is `d463c28e84cac0df22436c45054cb7f4a183579194fa3379475206e584c46b2f`. Local signing only. The installed 4.1.0 Build 21 dedicated LaunchAgent retained its original PID throughout. At the final check it was active with automatic maintenance on, the menu closed, all three volumes absent, zero pending operations and manual holds for SMB and Rclone. No production bootout, forced detach, repair, TCC reset, cache edit, additional authorization or secondary writer.

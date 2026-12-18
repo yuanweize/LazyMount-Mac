@@ -1,6 +1,11 @@
 # Changelog
 
-## 4.1.0 · Build 29 · candidate
+## 4.1.0 · Build 29 · 2026-12-18
+
+[Release notes](docs/releases/4.1.0.md) · [Downloads](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.0) · [Upgrade guide](docs/index.md#migrate-or-upgrade)
+
+- Recheck APFS image identity and client writes after SMB recovery. Keep forced detach and offline repair opt-in per image.
+- Move General, Recovery, Security and About into the sidebar. Configure UI login, Dock visibility and the background service independently.
 
 - Show recovery history, retry deadlines, parent volume health and manual holds in Recovery and CLI status. Only a verified mount or remount can supply a connection time.
 - Refresh the login approval state on return from System Settings. Keep the existing service owner, confirm a service stop and refuse one with unresolved write activity.

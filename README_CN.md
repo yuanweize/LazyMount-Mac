@@ -4,12 +4,12 @@
 在 macOS 菜单栏统一管理 SMB 共享、APFS 磁盘镜像和 Rclone 云盘。</p>
 
 <p align="center">
-  <a href="https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0"><img src="https://img.shields.io/badge/macOS_13%2B-v4.0.0-117D78?logo=apple" alt="LazyMount 4.0.0 for macOS 13 and later"></a>
+  <a href="https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.0"><img src="https://img.shields.io/badge/macOS_13%2B-v4.1.0-117D78?logo=apple" alt="LazyMount 4.1.0 for macOS 13 and later"></a>
   <a href="https://github.com/yuanweize/LazyMount-Mac/actions/workflows/native-swift.yml"><img src="https://github.com/yuanweize/LazyMount-Mac/actions/workflows/native-swift.yml/badge.svg?branch=main" alt="Native Swift CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-48648C" alt="MIT license"></a>
 </p>
 <p align="center">
-  <strong>下载 4.0.0</strong>　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.0.0/LazyMount-4.0.0-arm64.zip"><strong>Apple silicon</strong></a>　·　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.0.0/LazyMount-4.0.0-x86_64.zip"><strong>Intel</strong></a>　·　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.0.0/SHA256SUMS">SHA256SUMS</a>
+  <strong>下载 4.1.0</strong>　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.1.0/LazyMount-4.1.0-arm64.zip"><strong>Apple silicon</strong></a>　·　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.1.0/LazyMount-4.1.0-x86_64.zip"><strong>Intel</strong></a>　·　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.1.0/SHA256SUMS">SHA256SUMS</a>
 </p>
 <p align="center"><a href="README.md">English</a> · <a href="#快速开始">安装</a> · <a href="docs/guide.zh-CN.md#迁移与升级">升级</a> · <a href="docs/guide.zh-CN.md">使用指南</a> · <a href="docs/engineering/native-runtime.md">技术架构</a> · <a href="CONTRIBUTING.md">参与贡献</a></p>
 
@@ -33,7 +33,9 @@
 
 **Media Archive** 等待共享就绪。挂载镜像时还会核对镜像路径、底层设备和 APFS 卷 UUID。
 
-**Team Cloud** 可以独立恢复。4.1 候选版会将可读但无法核实上传队列的云盘标记为降级。打开“传输”即可查看队列、上传和错误。
+**Team Cloud** 可以独立恢复。4.1 会将可读但无法核实上传队列的云盘标记为降级。打开“传输”即可查看队列、上传和错误。
+
+在“恢复”中查看最近错误、重试时间和依赖卷状态。“刷新”检查所有连接，“重试”请求挂载离线卷，“重新连接”请求按正常流程重新挂载。“安全”可以单独检查当前版本后台进程的钥匙串访问权限。
 
 <br clear="right">
 
@@ -55,9 +57,9 @@
 
 **已经在用 LazyMount？** 请保留原签名和唯一的后台服务，先阅读[迁移与升级](docs/guide.zh-CN.md#迁移与升级)。切勿用公开 ZIP 覆盖正在运行的 Active 安装。
 
-1. **选择芯片版本。** 下载 [4.0.0 安装包与校验和](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0)。运行 `shasum -a 256 LazyMount-4.0.0-*.zip`，按文件名核对完整摘要。
+1. **选择芯片版本。** 下载 [4.1.0 安装包与校验和](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.0)。运行 `shasum -a 256 LazyMount-4.1.0-*.zip`，按文件名核对完整摘要。
 2. **从观察模式开始。** 在全新账户中将应用解压到 `~/Applications`。打开“存储管理器 → 设置 → 通用”中的存储设置向导，启用后台服务，按系统提示批准登录项。
-3. **从一个连接开始。** 先核实共享，再添加依赖它的镜像。确认有独立备份且没有其他程序接管这些卷。[4.1 候选版](docs/releases/4.1.0.md)首次激活后默认维护已启用自动连接的卷。暂停维护后仍会监测状态，不再发起新的自动连接和恢复。
+3. **从一个连接开始。** 先核实共享，再添加依赖它的镜像。确认有独立备份且没有其他程序接管这些卷。[4.1](docs/releases/4.1.0.md) 首次激活后默认维护已启用自动连接的卷。暂停维护后仍会监测状态，不再发起新的自动连接和恢复。
 
 **最低部署目标为 macOS 13。** 两款 ZIP 均采用 ad hoc 签名，未经 Developer ID 签名和 Apple 公证。若系统阻止启动，请保留 Gatekeeper，使用可信源码[自行构建](native/README.md)。磁盘镜像与挂载驱动的能力取决于系统。Rclone 需要单独安装并配置远端。详见[兼容性与验证范围](docs/engineering/native-runtime.md#configuration-and-support)。
 

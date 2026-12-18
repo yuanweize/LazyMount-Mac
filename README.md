@@ -4,12 +4,12 @@
 A native macOS menu bar app for SMB shares, APFS disk images and Rclone drives.</p>
 
 <p align="center">
-  <a href="https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0"><img src="https://img.shields.io/badge/macOS_13%2B-v4.0.0-117D78?logo=apple" alt="LazyMount 4.0.0 for macOS 13 and later"></a>
+  <a href="https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.0"><img src="https://img.shields.io/badge/macOS_13%2B-v4.1.0-117D78?logo=apple" alt="LazyMount 4.1.0 for macOS 13 and later"></a>
   <a href="https://github.com/yuanweize/LazyMount-Mac/actions/workflows/native-swift.yml"><img src="https://github.com/yuanweize/LazyMount-Mac/actions/workflows/native-swift.yml/badge.svg?branch=main" alt="Native Swift CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-48648C" alt="MIT license"></a>
 </p>
 <p align="center">
-  <strong>Download 4.0.0</strong>　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.0.0/LazyMount-4.0.0-arm64.zip"><strong>Apple silicon</strong></a>　·　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.0.0/LazyMount-4.0.0-x86_64.zip"><strong>Intel</strong></a>　·　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.0.0/SHA256SUMS">SHA256SUMS</a>
+  <strong>Download 4.1.0</strong>　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.1.0/LazyMount-4.1.0-arm64.zip"><strong>Apple silicon</strong></a>　·　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.1.0/LazyMount-4.1.0-x86_64.zip"><strong>Intel</strong></a>　·　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.1.0/SHA256SUMS">SHA256SUMS</a>
 </p>
 <p align="center"><a href="README_CN.md">简体中文</a> · <a href="#get-started">Install</a> · <a href="docs/index.md#migrate-or-upgrade">Upgrade</a> · <a href="docs/index.md">Guide</a> · <a href="docs/engineering/native-runtime.md">Architecture</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
@@ -33,9 +33,9 @@ A login item can reopen a share. LazyMount remembers **which volume depends on w
 
 **Media Archive** waits for its share. LazyMount checks the backing path, physical store and APFS volume UUID before making the image available.
 
-**Team Cloud** can recover independently. The 4.1 candidate marks a readable drive with an unknown queue as degraded. Open **Transfers** to see what is still waiting.
+**Team Cloud** can recover independently. LazyMount 4.1 marks a readable drive with an unknown queue as degraded. Open **Transfers** to see what is still waiting.
 
-In the [Build 29 candidate](docs/releases/4.1.0.md), open **Recovery** for the last recorded error, the next scheduled attempt and the status of each dependency. **Refresh** checks all connections. **Retry** requests a mount for an absent volume. **Reconnect** requests a normal remount through the same safety checks as the command line. **Security** checks this build’s worker access to Keychain separately from the live service and network connection.
+In [Build 29](docs/releases/4.1.0.md), open **Recovery** for the last recorded error, the next scheduled attempt and the status of each dependency. **Refresh** checks all connections. **Retry** requests a mount for an absent volume. **Reconnect** requests a normal remount through the same safety checks as the command line. **Security** checks this build’s worker access to Keychain separately from the live service and network connection.
 
 <br clear="right">
 
@@ -57,9 +57,9 @@ Before shutting down the NAS, pause automation and close the library. Disconnect
 
 **Already running LazyMount?** Keep your signing identity and existing service. [Follow the upgrade guide](docs/index.md#migrate-or-upgrade) before replacing anything. Never install a public ZIP over an Active installation.
 
-1. **Choose your Mac.** Download the [4.0.0 ZIP and checksums](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.0.0). Run `shasum -a 256 LazyMount-4.0.0-*.zip` and compare the full digest for your filename.
+1. **Choose your Mac.** Download the [4.1.0 ZIP and checksums](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.0). Run `shasum -a 256 LazyMount-4.1.0-*.zip` and compare the full digest for your filename.
 2. **Start in Observe mode.** On a fresh account, unpack into `~/Applications`. Open **Storage Manager → Settings → General → Set Up Storage**. Enable the background service and approve it in Login Items if prompted.
-3. **Add one connection.** Verify the share before adding an image. Confirm you have a backup and no competing manager. In the [4.1 candidate](docs/releases/4.1.0.md), new activations maintain enabled automatic connections by default. Pause maintenance to keep monitoring without starting new recovery operations.
+3. **Add one connection.** Verify the share before adding an image. Confirm you have a backup and no competing manager. In [4.1](docs/releases/4.1.0.md), new activations maintain enabled automatic connections by default. Pause maintenance to keep monitoring without starting new recovery operations.
 
 **macOS 13 deployment target** · Both ZIPs are ad hoc signed without Developer ID or Apple notarization. Gatekeeper may block launch. Keep it enabled and use a [trusted local build](native/README.md) if needed. DiskImages2 and driver support vary by Mac. Rclone requires a separate executable and configured remote. Check [compatibility](docs/engineering/native-runtime.md#configuration-and-support) for filesystem and Intel coverage.
 
