@@ -146,12 +146,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         guard target.deletingLastPathComponent().path == "/private/tmp",
               target.lastPathComponent.hasPrefix("lazymount-ui.") else { return }
         try? await Task.sleep(for: .seconds(2))
+        if CommandLine.arguments.contains("--inspect-lifecycle") {
+            model.page = .recovery
+            showManager()
+            let original = managerWindow
+            original?.close()
+            let closed = original?.isVisible == false
+            _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
+            let result = [
+                "reopened": closed && original === managerWindow && original?.isVisible == true,
+                "selectionRetained": model.page == .recovery,
+                "menuAvailable": item?.isVisible == true && item?.button?.action == #selector(togglePanel),
+                "dockShown": NSApp.activationPolicy() == .regular
+            ]
+            try? JSONEncoder().encode(result).write(to: target.appendingPathComponent("lifecycle.json"), options: .atomic)
+            original?.close()
+        }
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             if CommandLine.arguments.contains("--inspect-settings") {
+                let compact = CommandLine.arguments.contains("--inspect-compact")
                 for page in ManagerPage.primarySettings {
                     model.page = page
                     await captureWindow(StorageManagerView(model: model).background(Color(nsColor: .windowBackgroundColor)),
-                                        width: 900, height: 640, appearance: appearance,
+                                        width: compact ? 730 : 900, height: compact ? 505 : 640, appearance: appearance,
                                         file: target.appendingPathComponent("\(page.rawValue)-\(name).png"))
                 }
                 continue

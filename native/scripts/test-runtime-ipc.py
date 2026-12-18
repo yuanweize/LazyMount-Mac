@@ -2,6 +2,7 @@
 """Start a disposable runtime, exercise its real IPC, restart and verify state."""
 import json
 from pathlib import Path
+import signal
 import socket
 import struct
 import subprocess
@@ -92,10 +93,24 @@ with tempfile.TemporaryDirectory(prefix='lazymount-runtime-test.', dir='/private
         persisted = exchange(address, {'status': {}})['status']
         assert persisted['mode'] == 'observe' and not persisted['automaticMounting']
         assert persisted['recovery'] == {}
+        duplicate = subprocess.run(second.args, capture_output=True, timeout=8)
+        assert duplicate.returncode == 1 and second.poll() is None
         assert exchange(address, {'configuration': {}})['revision'] == changed['revision']
+        # This is our private, empty observer. Leave its socket behind as a
+        # crashed process would. Never target a service by name or PID lookup.
+        second.kill()
+        assert second.wait(timeout=8) == -signal.SIGKILL
     finally:
-        assert stop(second) == 0
+        stop(second)
+    third = start(executable, directory)
+    try:
+        restored = exchange(address, {'status': {}})
+        assert restored['revision'] == changed['revision']
+        assert restored['status']['mode'] == 'observe' and not restored['status']['automaticMounting']
+    finally:
+        assert stop(third) == 0
 print(json.dumps(dict(ipcRoundTrip=True, statusTracksRevision=True, observeOnlyMutationRejected=True, staleRevisionRejected=True,
                       cleanStateDirectoryCreated=True, credentialCheckOnTestStateRejected=True,
                       imageCreationInObserveRejected=True, migrationOnTestStateRejected=True,
-                      explicitObserveOverridesActivation=True, persistedPause=True, journalRestart=True, twoNormalExits=True), indent=2))
+                      explicitObserveOverridesActivation=True, persistedPause=True, journalRestart=True, twoNormalExits=True,
+                      duplicateOwnerRejected=True, crashRestartRetainedPause=True), indent=2))
