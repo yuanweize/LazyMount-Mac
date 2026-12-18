@@ -144,33 +144,37 @@ def verify_candidate_access(home, candidate, *, authorize=False):
         # Older workers only support credentialAvailability for SMB. Require
         # authenticated queue evidence from a mounted Rclone, also on rollback.
         queue = mount['backend'] == 'rclone'
-        if authorize:
-            # Explicit foreground action only. Never prompt from upgrade or launchd.
-            for action in ('credentialAvailability', 'authorizeExisting'):
-                payload = json.dumps({action: {'_0': read}}).encode()
-                response = subprocess.run([str(worker)], input=payload, capture_output=True,
-                                          timeout=90 if action == 'authorizeExisting' else 12, check=True)
-                if json.loads(response.stdout).get('production') == {}:
-                    break
-            else:
+        def probe(action):
+            payload = json.dumps({action: {'_0': read}}).encode()
+            response = subprocess.run([str(worker)], input=payload, capture_output=True,
+                                      timeout=90 if action == 'authorizeExisting' else 12, check=True)
+            reply = json.loads(response.stdout)
+            if not isinstance(reply, dict):
+                raise InstallerError('Invalid worker reply')
+            return reply
+
+        result = probe('credentialAvailability').get('production')
+        approval = dict(error='keychainAuthorizationRequired')
+        if authorize and result == approval:
+            if probe('authorizeExisting').get('production') != {}:
                 raise InstallerError('Keychain authorization was not granted')
-        op = 'productionRead' if queue else 'credentialAvailability'
-        request = json.dumps({op: {'_0': read}}).encode()
-        result = subprocess.run([str(worker)], input=request, capture_output=True, timeout=12, check=True)
-        reply = json.loads(result.stdout)
+            result = probe('credentialAvailability').get('production')
+        if result == approval:
+            raise InstallerError('Candidate needs a user-approved Keychain grant. Run authorize-upgrade in the foreground.')
+        if result == dict(error='authenticationUnavailable'):
+            kind = 'Rclone control' if queue else 'SMB'
+            raise InstallerError(f'Candidate cannot read the saved {kind} credential. Check Security diagnostics.')
+        if result != {} and not (queue and result == dict(error='unsupported')):
+            raise InstallerError('Candidate lacks verified unattended access. Check Security diagnostics.')
         if queue:
-            sample = reply.get('observation', {})
-            if sample.get('presence') != 'mounted' or sample.get('failure') != 'none' or not sample.get('transfers'):
+            sample = probe('productionRead').get('observation')
+            if isinstance(sample, dict) and sample.get('presence') == 'absent':
+                raise InstallerError('Rclone is offline. Restore the existing mount before checking its queue.')
+            if (not isinstance(sample, dict) or sample.get('presence') != 'mounted' or
+                    sample.get('failure') != 'none' or not isinstance(sample.get('transfers'), dict)):
                 raise InstallerError('Candidate could not verify the Rclone queue')
             require_idle(dict(inProgress=0, checks=[dict(pending=sample.get('dirtyWrites'),
                                                          transfers=sample['transfers'])]), True)
-        elif reply.get('production') != {}:
-            error = reply.get('production', {}).get('error')
-            if error == 'keychainAuthorizationRequired':
-                raise InstallerError('Candidate needs a user-approved Keychain grant. Open Security and choose Restore Keychain Access.')
-            if error == 'authenticationUnavailable':
-                raise InstallerError('Candidate cannot read the saved SMB credential. Reconnect the share in Security; the active service was not changed.')
-            raise InstallerError('Candidate lacks unattended SMB access. Check Security diagnostics before replacing the active service.')
     if raw != (state / 'config.json').read_bytes():
         raise InstallerError('Configuration changed during preflight')
 
@@ -316,7 +320,7 @@ def main(home, mode, revision=None, candidate=None, receipt=None, rollback=False
     elif path.is_file() and not path.is_symlink():
         args = plistlib.loads(path.read_bytes()).get('ProgramArguments', [])
         if len(args) == 3 and args[1] == '--handoff' and re.fullmatch('[a-f0-9]{64}', args[2]):
-            if mode not in ('status', 'restart', 'upgrade', 'authorize-upgrade'):
+            if mode not in ('status', 'restart', 'upgrade', 'check-upgrade', 'authorize-upgrade'):
                 raise InstallerError('Active job requires an explicit maintenance window')
             revision = args[2]
     active = revision is not None
@@ -343,10 +347,10 @@ def main(home, mode, revision=None, candidate=None, receipt=None, rollback=False
         path.unlink()
         print('Native observation LaunchAgent removed')
         return
-    if mode in ('restart', 'upgrade'):
+    if mode in ('restart', 'upgrade', 'check-upgrade'):
         if not path.exists():
             raise InstallerError('Install the LaunchAgent first')
-        if mode == 'upgrade':
+        if mode in ('upgrade', 'check-upgrade'):
             applications = home / 'Applications'
             if applications.is_symlink() or applications.stat().st_uid != os.getuid() or applications.stat().st_mode & 0o022:
                 raise InstallerError('Unsafe installation directory')
@@ -355,6 +359,9 @@ def main(home, mode, revision=None, candidate=None, receipt=None, rollback=False
                 verify_candidate_access(home, candidate or Path(__file__).resolve().parents[1] / '.build/preview/LazyMount.app')
         status = runtime_status(home, active)
         require_idle(status, active)
+        if mode == 'check-upgrade':
+            print('Upgrade preflight passed. Installed service unchanged.')
+            return
         stop_agent(job, home)
         try:
             if mode == 'upgrade':
@@ -414,8 +421,8 @@ if __name__ == '__main__':
         sys.exit(0)
     handoff = len(sys.argv) == 3 and sys.argv[1] == 'handoff'
     if sys.platform != 'darwin' or os.getuid() == 0 or (not handoff and sys.argv[1:] not in (
-            ['install'], ['status'], ['restart'], ['upgrade'], ['authorize-upgrade'], ['uninstall'])):
-        sys.exit('Usage: install-runtime.py install|status|restart|upgrade|authorize-upgrade|uninstall|handoff SHA256')
+            ['install'], ['status'], ['restart'], ['upgrade'], ['check-upgrade'], ['authorize-upgrade'], ['uninstall'])):
+        sys.exit('Usage: install-runtime.py install|status|restart|upgrade|check-upgrade|authorize-upgrade|uninstall|handoff SHA256')
     try:
         main(Path.home(), sys.argv[1], sys.argv[2] if handoff else None)
     except InstallerError as error:

@@ -14,6 +14,24 @@ spec.loader.exec_module(installer)
 
 
 class UpgradeTests(unittest.TestCase):
+    def test_check_upgrade_runs_active_checks_without_replacement(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(installer, "check_update") as check, \
+                patch.object(installer, "verify_candidate_access") as access, \
+                patch.object(installer, "runtime_status") as status, patch.object(installer, "stop_agent") as stop:
+            home = Path(folder)
+            (home / "Applications").mkdir(mode=0o700)
+            path = home / "Library/LaunchAgents" / (installer.LABEL + ".plist")
+            path.parent.mkdir(parents=True)
+            installer.write_agent(path, installer.launch_agent(home, "a" * 64))
+            status.return_value = dict(inProgress=0, checks=[dict(pending="idle")])
+            installer.main(home, "check-upgrade")
+            check.assert_called_once_with(home, None)
+            access.assert_called_once_with(home, Path(installer.__file__).resolve().parents[1] / ".build/preview/LazyMount.app")
+            status.return_value["inProgress"] = 1
+            with self.assertRaisesRegex(installer.InstallerError, "pending operations"):
+                installer.main(home, "check-upgrade")
+            stop.assert_not_called()
+
     def test_foreground_authorization_accepts_managed_active_agent_without_stopping_it(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(installer, "check_update") as check, \
                 patch.object(installer, "verify_candidate_access") as access, patch.object(installer, "call") as call:
@@ -109,17 +127,26 @@ class UpgradeTests(unittest.TestCase):
             good = reply(production={})
             queue = dict(queued=0, uploads=0, errors=0, cacheFull=False)
             sample = dict(dirtyWrites="idle", presence="mounted", failure="none", transfers=queue)
-            run.side_effect = [good, reply(observation=sample)]
-            installer.verify_candidate_access(home, home)
+            for rclone in (good, reply(production=dict(error="unsupported"))):
+                run.side_effect = [good, rclone, reply(observation=sample)]
+                installer.verify_candidate_access(home, home)
+            run.side_effect = [good, good, reply(observation=dict(presence="absent"))]
+            with self.assertRaisesRegex(installer.InstallerError, "Rclone is offline"):
+                installer.verify_candidate_access(home, home)
             denied = reply(production=dict(error="authenticationUnavailable"))
             approval = reply(production=dict(error="keychainAuthorizationRequired"))
             run.reset_mock()
-            run.side_effect = [denied, good, good, denied, good, reply(observation=sample)]
+            run.side_effect = [approval, good, good, approval, good, good, reply(observation=sample)]
             installer.verify_candidate_access(home, home, authorize=True)
             self.assertEqual([next(iter(json.loads(call.kwargs["input"]))) for call in run.call_args_list],
                              ["credentialAvailability", "authorizeExisting", "credentialAvailability",
-                              "credentialAvailability", "authorizeExisting", "productionRead"])
-            run.side_effect = [denied, good, denied]
+                              "credentialAvailability", "authorizeExisting", "credentialAvailability", "productionRead"])
+            run.reset_mock()
+            run.side_effect = [denied]
+            with self.assertRaises(installer.InstallerError):
+                installer.verify_candidate_access(home, home, authorize=True)
+            run.assert_called_once()
+            run.side_effect = [approval, good, denied]
             with self.assertRaises(installer.InstallerError):
                 installer.verify_candidate_access(home, home, authorize=True)
             run.side_effect = [approval]
@@ -129,9 +156,9 @@ class UpgradeTests(unittest.TestCase):
             with self.assertRaisesRegex(installer.InstallerError, "cannot read the saved SMB credential"):
                 installer.verify_candidate_access(home, home)
             for answers in ([reply(production=dict(error="authenticationUnavailable"))],
-                            [good, reply(observation={**sample, "transfers": None})],
-                            [good, reply(observation={**sample, "dirtyWrites": "unknown"})],
-                            [good, reply(observation={**sample, "transfers": {**queue, "queued": 1}})]):
+                            [good, good, reply(observation={**sample, "transfers": None})],
+                            [good, good, reply(observation={**sample, "dirtyWrites": "unknown"})],
+                            [good, good, reply(observation={**sample, "transfers": {**queue, "queued": 1}})]):
                 run.side_effect = answers
                 with self.assertRaises(installer.InstallerError):
                     installer.verify_candidate_access(home, home)
