@@ -833,7 +833,16 @@ struct StorageManagerView: View {
     }
 
     private var about: some View {
-        VStack(spacing: 12) {
+        ViewThatFits(in: .vertical) {
+            aboutCard.fixedSize(horizontal: false, vertical: true)
+            ScrollView { aboutCard.frame(maxWidth: .infinity) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { Prism().opacity(0.33) }.clipShape(RoundedRectangle(cornerRadius: 24)).padding([.horizontal,.bottom], LM.inset)
+    }
+
+    private var aboutCard: some View {
+        VStack(spacing: 10) {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .frame(width: 96, height: 96)
@@ -849,18 +858,29 @@ struct StorageManagerView: View {
                 .multilineTextAlignment(.center)
             Text(verbatim: "SMB · APFS disk images · Rclone drives  /  © yuanweize · MIT")
                 .foregroundStyle(.secondary)
-            HStack {
-                Link("GitHub", destination: Releases.home)
-                Link("Documentation", destination: Releases.home.appendingPathComponent("tree/main/docs"))
-                Link("Release Notes", destination: Releases.home.appendingPathComponent("releases"))
-                Link("License", destination: Releases.home.appendingPathComponent("blob/main/LICENSE"))
-                Link("Issues", destination: Releases.home.appendingPathComponent("issues"))
+            ViewThatFits(in: .horizontal) {
+                HStack { projectLinks; supportLinks }
+                VStack {
+                    HStack { projectLinks }
+                    HStack { supportLinks }
+                }
+                VStack { projectLinks; supportLinks }
             }
             Button("Diagnostics") { model.page = .diagnostics }
         }
-        .surface(42)
-        .frame(maxWidth:.infinity,maxHeight:.infinity)
-        .background { Prism().opacity(0.33) }.clipShape(RoundedRectangle(cornerRadius: 24)).padding([.horizontal,.bottom], LM.inset)
+        .multilineTextAlignment(.center)
+        .surface(24)
+    }
+
+    @ViewBuilder private var projectLinks: some View {
+        Link("GitHub", destination: Releases.home)
+        Link("Documentation", destination: Releases.home.appendingPathComponent("tree/main/docs"))
+        Link("Release Notes", destination: Releases.home.appendingPathComponent("releases"))
+    }
+
+    @ViewBuilder private var supportLinks: some View {
+        Link("License", destination: Releases.home.appendingPathComponent("blob/main/LICENSE"))
+        Link("Issues", destination: Releases.home.appendingPathComponent("issues"))
     }
 
     private func empty(_ title: LocalizedStringKey, symbol: String) -> some View {
