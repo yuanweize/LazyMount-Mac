@@ -38,6 +38,10 @@ struct ConnectionDraft: Identifiable {
     var rcloneRCAccount = ""
     var rcloneRCPort = ""
     var rcloneSource = ""
+    /// Typed by the user; never stored in the configuration.
+    var smbPassword = ""
+    /// A LazyMount Keychain item created for this save, after a login test.
+    var newCredential: CredentialReference?
 
     init(mode: Mode, configuration: NativeConfiguration, revision: String) throws {
         self.mode = mode
@@ -64,7 +68,15 @@ struct ConnectionDraft: Identifiable {
         originalSpec = spec
         originalProfile = profile
 
-        guard let sourceID else { return }
+        guard let sourceID else {
+            // Generated control settings: the worker creates the matching
+            // Keychain secret on first start, so users never prepare one.
+            rcloneRCAccount = "lazymount-" + mountID.rawValue.prefix(8)
+            let used = Set((configuration.rcloneEndpoints ?? [:]).values.map(\.port))
+            rcloneRCPort = String((49_200...60_999).lazy.map { _ in UInt16.random(in: 49_200...60_999) }
+                .first { !used.contains($0) } ?? 49_731)
+            return
+        }
         guard let spec, let profile else { throw EditorError.serviceUnavailable }
         backend = spec.backend
         name = duplicate ? profile.displayName + " Copy" : profile.displayName
@@ -136,7 +148,7 @@ struct ConnectionDraft: Identifiable {
             let sameIdentity = originalSMB?.host.caseInsensitiveCompare(host) == .orderedSame &&
                 originalSMB?.port == port && originalSMB?.share == share && originalSMB?.account == smbAccount
             let profile = SMBProfile(host: host, port: port, share: share, account: smbAccount,
-                                     credential: sameIdentity ? originalSMB?.credential : nil)
+                                     credential: newCredential ?? (sameIdentity ? originalSMB?.credential : nil))
             guard !smbAccount.isEmpty, !share.isEmpty, !share.contains("/"),
                   let url = profile.url, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
                 throw EditorError.invalidFields("Enter a server, one share name and a Keychain account.")
@@ -171,7 +183,12 @@ struct ConnectionDraft: Identifiable {
             endpoint = nil
         case .rclone:
             let args = rcloneArguments.split(whereSeparator: \.isNewline).map(String.init)
-            guard RcloneArguments.valid(args), !rcloneSource.isEmpty else {
+            var expected = rcloneSource.trimmingCharacters(in: .whitespaces)
+            if expected.isEmpty, rcloneEngine == .rcloneFUSE {
+                let volume = args.firstIndex(of: "--volname").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
+                expected = "fuse-t:/" + (volume ?? cleanedName)
+            }
+            guard RcloneArguments.valid(args), !expected.isEmpty else {
                 throw EditorError.invalidFields("Enter the expected mount source and supported Rclone arguments.")
             }
             if let port = UInt16(rcloneRCPort), port > 1024, !rcloneRCAccount.isEmpty {
@@ -181,7 +198,7 @@ struct ConnectionDraft: Identifiable {
             } else {
                 endpoint = nil
             }
-            source = rcloneSource
+            source = expected
             pin = nil
             engine = rcloneEngine
             provider = StorageProvider(rawValue: rcloneProvider)
@@ -212,6 +229,11 @@ struct ConnectionEditor: View {
     @ObservedObject var model: MenuModel
     @Environment(\.dismiss) private var dismiss
     @State var draft: ConnectionDraft
+    /// Called after a successful save: the saved ID and whether the user asked
+    /// to continue with an APFS disk image on this share.
+    var onSaved: ((MountID, Bool) -> Void)? = nil
+    @State private var connectAfterSave = true
+    @State private var createImageNext = false
     @State private var step = Step.profile
     @State private var advanced = false
     @State private var busy = false
@@ -240,7 +262,10 @@ struct ConnectionEditor: View {
         }
     }
 
-    private enum TestState { case idle, running, reachable, failed }
+    private enum TestState {
+        case idle, running, reachable, authenticated, rejected(LocalizedStringKey), failed
+        var isRunning: Bool { if case .running = self { true } else { false } }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -316,6 +341,9 @@ struct ConnectionEditor: View {
             if step == .profile { validation = nil }
         }
         .onChange(of: draft.host) { _ in testState = .idle }
+        .onChange(of: draft.smbPassword) { _ in testState = .idle }
+        .onChange(of: draft.smbAccount) { _ in testState = .idle }
+        .onChange(of: draft.share) { _ in testState = .idle }
         .onChange(of: draft.smbPort) { _ in testState = .idle }
         .onChange(of: draft.rcloneProvider) { _ in providerVariant = nil }
         .onDisappear { dependencyInstall?.cancel() }
@@ -387,22 +415,22 @@ struct ConnectionEditor: View {
                 TextField("Port", text: $draft.smbPort)
                 TextField("Share", text: $draft.share)
                 TextField("Account", text: $draft.smbAccount)
-                LabeledContent("Authentication") {
-                    Text(draft.originalProfile?.smb?.credential == nil ? "Internet password in Keychain" :
-                         "Generic password in Keychain")
-                }
+                SecureField("Password", text: $draft.smbPassword).textContentType(.password)
+                Text(draft.originalProfile?.smb == nil
+                     ? "LazyMount tests the login, then saves the password in your Keychain for the background service."
+                     : "Leave empty to keep the saved password. A new password is tested before it replaces the old one.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Button("Test Server", action: testServer).disabled(testState == .running)
+                    Button("Test Connection", action: testServer).disabled(testState.isRunning)
                     switch testState {
                     case .idle: EmptyView()
                     case .running: ProgressView().controlSize(.small)
                     case .reachable: Label("TCP connection verified", systemImage: "checkmark.circle")
+                    case .authenticated: Label("Login verified", systemImage: "checkmark.circle")
+                    case .rejected(let reason): Label(reason, systemImage: "exclamationmark.circle")
                     case .failed: Label("Server or port unreachable", systemImage: "exclamationmark.circle")
                     }
                 }
-                Text("Checks whether the server accepts a TCP connection on the selected port.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         case .apfsImage:
             Section("Existing disk image") {
@@ -440,10 +468,15 @@ struct ConnectionEditor: View {
             }
             sharedRcloneSection
             providerSection
-            Section("Protected control endpoint") {
-                TextField("Loopback RC port", text: $draft.rcloneRCPort)
-                TextField("RC Keychain account", text: $draft.rcloneRCAccount)
-                TextField("Expected mount source", text: $draft.rcloneSource)
+            Section {
+                DisclosureGroup("Control endpoint (generated)") {
+                    TextField("Loopback RC port", text: $draft.rcloneRCPort)
+                    TextField("RC Keychain account", text: $draft.rcloneRCAccount)
+                    TextField("Expected mount source", text: $draft.rcloneSource,
+                              prompt: Text(draft.rcloneEngine == .rcloneFUSE ? "Automatic for FUSE-T" : "Required"))
+                }
+                Text("LazyMount creates the control password in your Keychain when the mount first starts. Remote credentials stay in your Rclone configuration.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -670,6 +703,13 @@ struct ConnectionEditor: View {
                 }
             }
             LabeledContent("Automatic mount") { Text(draft.autoMount && draft.enabled ? "On" : "Off") }
+            if case .adding = draft.mode, draft.enabled {
+                Toggle("Connect after saving", isOn: $connectAfterSave)
+                if draft.backend == .smb {
+                    Toggle("Create an APFS disk image on this share next", isOn: $createImageNext)
+                        .disabled(!connectAfterSave)
+                }
+            }
         }
     }
 
@@ -712,7 +752,43 @@ struct ConnectionEditor: View {
                     }
                     draft.rcloneExecutable = installation.entry
                 }
-                try await model.commit(draft.checkedConfiguration(), expectedRevision: draft.revision)
+                var replaced: CredentialReference?
+                if draft.backend == .smb, !draft.smbPassword.isEmpty {
+                    let candidate = try draft.checkedConfiguration()
+                    guard let smb = candidate.profile(for: draft.mountID)?.smb else { throw EditorError.serviceUnavailable }
+                    let unsaved = SMBProfile(host: smb.host, port: smb.port, share: smb.share, account: smb.account, credential: nil)
+                    let login = await CredentialAvailability.smbAuthentication(unsaved, password: draft.smbPassword)
+                    guard login == .verified else {
+                        testState = .rejected(Self.loginMessage(login))
+                        throw EditorError.invalidFields("The login test failed. Nothing was saved.")
+                    }
+                    replaced = draft.originalProfile?.smb?.credential
+                    draft.newCredential = try await SMBCredentialProvisioning.prepare(for: unsaved, password: draft.smbPassword)
+                }
+                do {
+                    try await model.commit(draft.checkedConfiguration(), expectedRevision: draft.revision)
+                } catch {
+                    if let created = draft.newCredential { await SMBCredentialProvisioning.forgetUncommitted(created) }
+                    draft.newCredential = nil
+                    throw error
+                }
+                draft.smbPassword = ""
+                if let replaced, replaced != draft.newCredential { await SMBCredentialProvisioning.forgetUncommitted(replaced) }
+                if draft.newCredential != nil, draft.enabled, case .editing = draft.mode {
+                    // Credentials changed for an existing connection: clear a credential
+                    // wait at once instead of waiting for the next retry window.
+                    if let row = model.rows.first(where: { $0.id == draft.mountID }), row.presence != .mounted {
+                        model.operate(draft.mountID, .mount)
+                    }
+                }
+                if case .adding = draft.mode, draft.enabled, connectAfterSave {
+                    // Save and mount: an explicit request, independent of whether
+                    // automatic maintenance is paused.
+                    if model.rows.first(where: { $0.id == draft.mountID })?.presence != .mounted {
+                        model.operate(draft.mountID, .mount)
+                    }
+                }
+                onSaved?(draft.mountID, draft.backend == .smb && connectAfterSave && createImageNext)
                 dismiss()
             } catch { validation = EditorError.display(error) }
         }
@@ -736,10 +812,34 @@ struct ConnectionEditor: View {
         let requestedHost = draft.host
         let requestedPort = draft.smbPort
         testState = .running
+        let password = draft.smbPassword
+        let saved = draft.originalProfile?.smb
+        let profile = SMBProfile(host: draft.host, port: port, share: draft.share, account: draft.smbAccount,
+                                 credential: password.isEmpty && saved?.host == draft.host && saved?.port == port &&
+                                    saved?.share == draft.share && saved?.account == draft.smbAccount ? saved?.credential : nil)
         Task {
             let reachable = await EndpointCheck.tcp(host: requestedHost, port: port)
             guard draft.host == requestedHost, draft.smbPort == requestedPort else { return }
-            testState = reachable ? .reachable : .failed
+            guard reachable else { testState = .failed; return }
+            // Without a typed or saved password only TCP can be verified.
+            guard !draft.share.isEmpty, !draft.smbAccount.isEmpty,
+                  !password.isEmpty || profile.credential != nil else { testState = .reachable; return }
+            let login = await CredentialAvailability.smbAuthentication(profile, password: password.isEmpty ? nil : password)
+            guard draft.host == requestedHost, draft.smbPort == requestedPort else { return }
+            testState = login == .verified ? .authenticated : .rejected(Self.loginMessage(login))
+        }
+    }
+
+    static func loginMessage(_ result: SMBAuthenticationResult) -> LocalizedStringKey {
+        switch result {
+        case .verified: "Login verified"
+        case .networkUnreachable: "Server unreachable"
+        case .authenticationFailed: "Account or password rejected"
+        case .accessDenied: "Account cannot open this share"
+        case .shareNotFound: "Share not found"
+        case .credentialMissing: "No saved password"
+        case .keychainApprovalRequired: "Keychain approval required"
+        case .failed: "Login could not be completed"
         }
     }
 }

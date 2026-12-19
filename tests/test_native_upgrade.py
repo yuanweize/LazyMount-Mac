@@ -157,6 +157,21 @@ class UpgradeTests(unittest.TestCase):
             run.side_effect = [good, good, reply(observation=dict(presence="absent"))]
             with self.assertRaisesRegex(installer.InstallerError, "Rclone is offline"):
                 installer.verify_candidate_access(home, home)
+            # An installed worker that lost its credential cannot restore the
+            # mount. With no writer alive, the candidate may take over.
+            offline = reply(observation=dict(presence="absent", failure="none", dirtyWrites="idle", handles="idle"))
+            def processes(*lines):
+                return CompletedProcess([], 0, "\n".join(lines).encode())
+            run.side_effect = [good, good, offline, processes("/usr/bin/login -pf user", "/bin/zsh")]
+            self.assertEqual(installer.verify_candidate_access(home, home), 0)
+            run.side_effect = [good, good, offline, processes("/usr/local/bin/rclone mount remote: /tmp/x")]
+            with self.assertRaisesRegex(installer.InstallerError, "unconfirmed writes"):
+                installer.verify_candidate_access(home, home)
+            for field, value in (("dirtyWrites", "unknown"), ("handles", "open"), ("failure", "transport")):
+                run.side_effect = [good, good, reply(observation={**dict(presence="absent", failure="none",
+                    dirtyWrites="idle", handles="idle"), field: value})]
+                with self.assertRaisesRegex(installer.InstallerError, "unconfirmed writes"):
+                    installer.verify_candidate_access(home, home)
             denied = reply(production=dict(error="authenticationUnavailable"))
             approval = reply(production=dict(error="keychainAuthorizationRequired"))
             run.reset_mock()

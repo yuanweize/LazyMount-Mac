@@ -6,6 +6,7 @@ import SwiftUI
 
 struct CreateDiskImageView: View {
     @ObservedObject var model: MenuModel
+    var initialBacking: MountID? = nil
     let openImport: (DiskImageCreationReceipt, MountID?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
@@ -35,6 +36,15 @@ struct CreateDiskImageView: View {
                     Text("Local APFS").tag(MountID?.none)
                     ForEach(shares) { Text($0.name).tag(Optional($0.id)) }
                 }
+                if let initialBacking, !shares.contains(where: { $0.id == initialBacking }) {
+                    let share = model.rows.first { $0.id == initialBacking }
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text("Waiting for \(share?.name ?? "") to connect and pass its identity check…")
+                    }.foregroundStyle(.secondary)
+                }
+                Text("Only SMB shares that LazyMount mounted and verified can hold a writable image.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if let backing, let available = shares.first(where: { $0.id == backing })?.snapshot?.observation.capacity?.availableBytes {
                     LabeledContent("Available on share", value: ByteCountFormatter.string(fromByteCount: Int64(clamping: available),
                                                                                          countStyle: .file))
@@ -65,6 +75,16 @@ struct CreateDiskImageView: View {
         .tint(LM.tint)
         .interactiveDismissDisabled(working)
         .onChange(of: backing) { _ in folder = nil }
+        .onAppear { adoptInitialBacking() }
+        .onChange(of: shares.map(\.id)) { _ in adoptInitialBacking() }
+    }
+
+    /// Preselect the share from the setup flow once it is mounted, and
+    /// default the image into the share's root.
+    private func adoptInitialBacking() {
+        guard let initialBacking, backing == nil, let share = shares.first(where: { $0.id == initialBacking }) else { return }
+        backing = initialBacking
+        DispatchQueue.main.async { folder = URL(fileURLWithPath: share.spec.mountPoint, isDirectory: true) }
     }
 
     private func selectDestination() {

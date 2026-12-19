@@ -121,6 +121,41 @@ public struct WorkerProcess: Sendable {
         self.executable = executable
     }
 
+    /// The worker that the background service itself launches. Keychain item
+    /// ACLs follow the code identity of the process that creates or approves
+    /// the item, so credential checks and grants made from the UI must use the
+    /// service's copy. Another installed copy (for example a second download in
+    /// /Applications) would otherwise report success for the wrong identity.
+    public static var service: WorkerProcess {
+        if let worker = installedServiceWorker() { return WorkerProcess(executable: worker) }
+        return WorkerProcess()
+    }
+
+    /// True when the UI runs from a copy other than the service's.
+    public static var serviceUsesAnotherCopy: Bool {
+        guard let worker = installedServiceWorker() else { return false }
+        return worker.resolvingSymlinksInPath() != WorkerProcess().executable.resolvingSymlinksInPath()
+    }
+
+    static func installedServiceWorker(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL? {
+        let plist = home.appendingPathComponent("Library/LaunchAgents/org.lazymount.native.plist")
+        var info = stat()
+        guard lstat(plist.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(),
+              info.st_mode & 0o022 == 0,
+              let data = try? Data(contentsOf: plist),
+              let object = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              object["Label"] as? String == "org.lazymount.native",
+              let runtime = (object["ProgramArguments"] as? [String])?.first,
+              runtime.hasSuffix(".app/Contents/MacOS/lazymount-runtime") else { return nil }
+        let worker = URL(fileURLWithPath: runtime).deletingLastPathComponent().appendingPathComponent("lazymount-io")
+        guard let canonical = RcloneDependencies.canonicalExecutable(worker.path),
+              canonical.hasSuffix("/Contents/MacOS/lazymount-io") else { return nil }
+        var workerInfo = stat()
+        guard lstat(canonical, &workerInfo) == 0, workerInfo.st_mode & 0o022 == 0,
+              workerInfo.st_uid == getuid() || workerInfo.st_uid == 0 else { return nil }
+        return URL(fileURLWithPath: canonical)
+    }
+
     func run<Reply: Decodable & Sendable>(
         _ request: IORequest, timeout: Duration, reply: Reply.Type,
         authority: ProductionAuthority? = nil

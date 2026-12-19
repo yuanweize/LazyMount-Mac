@@ -1,5 +1,15 @@
 # LazyMount distribution record
 
+## 4.1.0 · Build 30 · local arm64 candidate · 2026-12-19
+
+**Development complete, tests passed, not deployed.** The installed Build 21 dedicated agent remains the sole owner. SMB `Mac` and `SMB_APFS` are mounted and healthy. MacNUE (Rclone) is absent, `requiresAction`, with no rclone process. Its remote lists normally with the user's Rclone configuration. The only failure is the Build 21 worker's Keychain access to the RC control item. Its probe returns `unsupported` and its mount returns `authenticationUnavailable`.
+
+- Duplicate install: `/Applications/LazyMount.app` (Build 29) is the ad hoc signed public download. `~/Applications/LazyMount.app` (Build 21) is the service copy with the local certificate. Keychain grants made through the `/Applications` worker never applied to the service. The UI now resolves `WorkerProcess.service` from the installed LaunchAgent for credential checks, grants and item creation. It also shows a duplicate-copy warning.
+- Upgrade preflight: an absent Rclone with `failure=none`, `dirtyWrites=idle`, `handles=idle` and no live rclone for its remote or cache may now hand off to the candidate. Any live rclone, unknown write state or failure still blocks. With the menu quit, `install-runtime.py check-upgrade` passed against the Build 29 candidate. Installed service unchanged.
+- Signing limit: the local certificate has no Team ID, so Keychain partitions pin each worker cdhash. The Build 29 worker in `.build/preview` (backup `.build/verification/build29-candidate`) reads both items without interaction. The Build 30 worker in `.build/preview-arm64` returns `keychainAuthorizationRequired` for both until `authorize-upgrade` runs in the foreground. Avoiding repeated approvals in public releases requires Developer ID signing.
+- Verification: 104 Swift tests (8 environment skips, 0 failures), 18 Python tests, release localization gate (463 entries in 9 languages). Live SMB2 login classification against the server: wrong password and unknown account → `authenticationFailed`, unroutable host → `networkUnreachable`, saved credential with an untrusted worker → `keychainApprovalRequired`. Successful login with the saved password not yet observed, because it needs a trusted worker.
+- Production upgrade: not executed. The attempt was blocked pending explicit user approval. Sleep/wake, reboot and login-item behavior after reboot remain unverified.
+
 ## 4.1.0 · Build 29 · distribution and installation
 
 [Release](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.0) · [Release notes](../releases/4.1.0.md) · [Manifest](build-29.json) · [Branch workflow](https://github.com/yuanweize/LazyMount-Mac/actions/runs/50320424916) · [Tag workflow](https://github.com/yuanweize/LazyMount-Mac/actions/runs/50320982421)

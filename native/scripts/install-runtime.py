@@ -170,7 +170,13 @@ def verify_candidate_access(home, candidate, *, authorize=False):
         if queue:
             sample = probe('productionRead').get('observation')
             if isinstance(sample, dict) and sample.get('presence') == 'absent':
-                raise InstallerError('Rclone is offline. Restore the existing mount before checking its queue.')
+                # An installed worker that can no longer read the credential
+                # cannot restore the mount itself. Hand off only when no
+                # writer is alive: the candidate reuses the same cache.
+                if (sample.get('failure') != 'none' or sample.get('dirtyWrites') != 'idle' or
+                        sample.get('handles') != 'idle' or live_rclone(config, key)):
+                    raise InstallerError('Rclone is offline with unconfirmed writes. Restore the existing mount first.')
+                continue
             if (not isinstance(sample, dict) or sample.get('presence') != 'mounted' or
                     sample.get('failure') != 'none' or not isinstance(sample.get('transfers'), dict)):
                 raise InstallerError('Candidate could not verify the Rclone queue')
@@ -180,6 +186,18 @@ def verify_candidate_access(home, candidate, *, authorize=False):
     if raw != (state / 'config.json').read_bytes():
         raise InstallerError('Configuration changed during preflight')
     return verified_queues
+
+
+def live_rclone(config, key):
+    # Any rclone still serving this remote or cache may hold queued uploads.
+    settings = config.get('profiles', {}).get(key, {}).get('rclone', {})
+    markers = [value for value in (settings.get('remote'), settings.get('cachePath')) if value]
+    result = call(['/bin/ps', '-axww', '-o', 'command='], check=False)
+    for line in result.stdout.decode(errors='replace').splitlines():
+        executable = line.split(' ', 1)[0]
+        if Path(executable).name == 'rclone' and (not markers or any(marker in line for marker in markers)):
+            return True
+    return False
 
 
 def require_idle(status, active, expected_queues=0):

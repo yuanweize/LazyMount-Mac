@@ -6,45 +6,8 @@ import ServiceManagement
 import SwiftUI
 
 struct GeneralPreferences: View {
-    @AppStorage("showDock") private var dock = false
-    @State private var login = SMAppService.mainApp.status
-    @State private var changing = false
-    @State private var problem = ""
     @AppStorage("languagePreference") private var language = ""
     var body: some View {
-        Toggle("Show Dock icon", isOn: $dock).onChange(of: dock) {
-            NSApp.setActivationPolicy($0 ? .regular : .accessory)
-        }
-        Toggle(isOn: Binding(get: { login == .enabled }, set: { enabled in
-            guard !changing else { return }
-            changing = true
-            Task {
-                defer { changing = false }
-                do {
-                    if enabled { try SMAppService.mainApp.register() }
-                    else { try await SMAppService.mainApp.unregister() }
-                    problem = ""
-                } catch { problem = error.localizedDescription }
-                login = SMAppService.mainApp.status
-            }
-        })) {
-            HStack {
-                Text("Open UI at login")
-                if login == .notFound { Text("Service unavailable").foregroundStyle(.orange) }
-                if login == .requiresApproval { Text("Action required").foregroundStyle(.orange) }
-            }
-        }
-        .disabled(changing || login == .requiresApproval || login == .notFound)
-        .onAppear { login = SMAppService.mainApp.status }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            login = SMAppService.mainApp.status
-        }
-        if login == .requiresApproval {
-            Button("Open Login Items Settings") { SMAppService.openSystemSettingsLoginItems() }
-        }
-        Text("Opening the menu at login does not control background mounting.")
-            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        if !problem.isEmpty { Text(verbatim: problem).foregroundStyle(.orange) }
         Picker("Language after relaunch", selection: $language) {
             Text("System").tag("")
             ForEach(["en","zh-Hans","zh-Hant","cs","de","fr","es","ja","ko"], id: \.self) { id in
@@ -89,12 +52,12 @@ struct RuntimeControls: View {
         if !errorText.isEmpty { Text(verbatim: errorText).foregroundStyle(.orange) }
     }
 
-    static var installedAgent: URL {
+    nonisolated static var installedAgent: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/LaunchAgents/org.lazymount.native.plist")
     }
 
-    static var hasInstalledAgent: Bool {
+    nonisolated static var hasInstalledAgent: Bool {
         var info = stat()
         return lstat(installedAgent.path, &info) == 0 || errno != ENOENT
     }

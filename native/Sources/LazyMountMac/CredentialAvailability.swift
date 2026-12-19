@@ -25,7 +25,7 @@ public enum CredentialAvailability {
     public static func backgroundAccess(_ id: MountID, revision: String,
                                         authorize: Bool = false) async -> BackgroundAccessStatus {
         let request = ProductionRead(id: id, revision: revision, directory: NativeConfiguration.directory.path)
-        let worker = WorkerProcess()
+        let worker = WorkerProcess.service
         for prompt in authorize ? [true, false] : [false] {
             var outcome: BackgroundAccessStatus?
             let check: IORequest = prompt ? .authorizeExisting(request) : .credentialAvailability(request)
@@ -45,6 +45,20 @@ public enum CredentialAvailability {
             guard outcome == .verified else { return outcome ?? .unavailable }
         }
         return .verified
+    }
+
+    /// A real SMB login in the service's worker, without a mount. With a nil
+    /// password it uses the saved credential exactly as the service would.
+    public static func smbAuthentication(_ profile: SMBProfile, password: String? = nil,
+                                         worker: WorkerProcess = .service) async -> SMBAuthenticationResult {
+        for await event in worker.run(.smbAuthentication(profile, password), timeout: .seconds(40), reply: IOReply.self) {
+            switch event {
+            case .timedOut: return .failed
+            case .exited(let result):
+                return (try? result.get())?.smbAuthentication ?? .failed
+            }
+        }
+        return .failed
     }
 
     public static func existingSMB(worker: WorkerProcess = WorkerProcess()) async throws -> [String: Int] {

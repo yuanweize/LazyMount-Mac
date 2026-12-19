@@ -82,6 +82,7 @@ struct StorageManagerView: View {
     @State private var unavailableKeys = Set<MountID>()
     @State private var setupChoice: SetupChoice?
     @State private var showImageCreation = false
+    @State private var imageBacking: MountID?
     @State private var createdImage: (DiskImageCreationReceipt, MountID?)?
     @State private var showStorageAdvisor = false
     @State private var remove: VolumeRow?
@@ -153,7 +154,14 @@ struct StorageManagerView: View {
             }
         }
         .sheet(item: $draft) { item in
-            ConnectionEditor(model: model, draft: item)
+            ConnectionEditor(model: model, draft: item) { id, createImage in
+                selected = id
+                if createImage {
+                    imageBacking = id
+                    // Present after the editor sheet has closed.
+                    DispatchQueue.main.async { showImageCreation = true }
+                }
+            }
         }
         .sheet(item: $smbAuthorization) { row in
             SMBAuthorizationView(model: model, row: row)
@@ -162,7 +170,7 @@ struct StorageManagerView: View {
             SetupView(model: model) { setupChoice = $0.map(SetupChoice.legacy) ?? .connection }
         }
         .sheet(isPresented: $showImageCreation, onDismiss: openCreatedImage) {
-            CreateDiskImageView(model: model) { createdImage = ($0, $1) }
+            CreateDiskImageView(model: model, initialBacking: imageBacking) { createdImage = ($0, $1) }
         }
         .sheet(isPresented: $showStorageAdvisor) {
             StorageAdvisorView(model: model) { id in
@@ -248,7 +256,7 @@ struct StorageManagerView: View {
                     Label("Import Disk Image…", systemImage: "plus")
                 }.controlSize(.large).disabled(!serviceAvailable)
                 if model.service == .active {
-                    Button("Create Image…") { showImageCreation = true }
+                    Button("Create Image…") { imageBacking = nil; showImageCreation = true }
                 }
             }
             HStack(spacing: 16) {
@@ -636,18 +644,23 @@ struct StorageManagerView: View {
                 AppearanceSamples(choice: $appearance)
                 GeneralPreferences()
             }
+            GroupCard(title: "Startup and visibility", symbol: "power") {
+                StartupPreferences(model: model)
+            }
             GroupCard(title: "Background service", symbol: "bolt.horizontal") {
                 LabeledContent("Status") { Text(model.service.title) }
                 if model.service == .observing {
                     Label("Management stays with the current owner.", systemImage: "eye")
                         .foregroundStyle(.secondary)
                 } else if let automatic = model.automatic {
-                    Toggle("Auto-connect and recover", isOn: Binding(
+                    Toggle("Automatic maintenance", isOn: Binding(
                         // An explicit closure avoids an @isolated(any) partial-application
                         // thunk that crashes IRGen in Swift 6.3.
                         get: { automatic }, set: { model.setAutomatic($0) }
                     ))
                     .toggleStyle(.switch).disabled(model.service != .active)
+                    Text("Pausing keeps healthy connections mounted and stops automatic connecting and recovery for all storage. Each connection's own auto-connect setting still applies after you resume. A connection you disconnect manually stays disconnected until you connect it.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 LabeledContent("Storage profiles", value: model.rows.count.formatted())
                 RuntimeControls(model: model)
@@ -676,7 +689,7 @@ struct StorageManagerView: View {
     private var recovery: some View {
         settings {
             GroupCard(title: "Recovery", symbol: "arrow.clockwise") {
-                Toggle("Auto-connect and recover", isOn: Binding(
+                Toggle("Automatic maintenance", isOn: Binding(
                     get: { model.automatic == true }, set: { model.setAutomatic($0) }
                 )).disabled(model.service != .active)
                 HStack {
@@ -755,19 +768,21 @@ struct StorageManagerView: View {
                     LabeledContent("Next retry", value: next.formatted(date: .abbreviated, time: .standard))
                 }
             }
-            if row.health != .healthy {
-                HStack {
-                    if row.waitingForCredential {
-                        Button("Security") { model.page = .security }
-                    }
-                    if row.presence == .absent {
-                        Button("Retry") { model.operate(row.id, .mount) }
-                            .disabled(model.service != .active || !row.permits(.mount))
-                    } else if row.presence == .mounted {
-                        Button("Reconnect") { model.operate(row.id, .normalRemount) }
-                            .disabled(model.service != .active || !row.permits(.normalRemount))
+            if row.spec.backend == .apfsImage {
+                if row.health != .healthy {
+                    HStack {
+                        if row.presence == .absent {
+                            Button("Retry") { model.operate(row.id, .mount) }
+                                .disabled(model.service != .active || !row.permits(.mount))
+                        } else if row.presence == .mounted {
+                            Button("Reconnect") { model.operate(row.id, .normalRemount) }
+                                .disabled(model.service != .active || !row.permits(.normalRemount))
+                        }
                     }
                 }
+            } else {
+                Divider()
+                ConnectionTools(model: model, row: row).id(row.id)
             }
         }
     }
@@ -782,7 +797,7 @@ struct StorageManagerView: View {
                 FilesAndFoldersButton()
             }
             GroupCard(title: "Credentials", symbol: "key") {
-                Text("Keychain checks use this app’s worker. A successful check does not confirm access by another build or a network login.")
+                Text("Keychain checks run the same worker as the background service. A passed Keychain check does not prove the server accepts the login; use Test Connection in Recovery for that.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 LabeledContent("SMB authentication") { Text("macOS Keychain") }
                 ForEach(model.rows.filter { $0.spec.backend == .smb }) { row in
@@ -915,7 +930,13 @@ struct StorageManagerView: View {
                 connection.name = URL(fileURLWithPath: receipt.destination).deletingPathExtension().lastPathComponent
                 connection.imagePath = receipt.destination
                 connection.volumeUUID = receipt.volumeUUID.uuidString
-                connection.autoMount = false
+                // Ready to save: a unique mount path and automatic connection
+                // after its backing share, which the service orders itself.
+                let base = connection.name.replacingOccurrences(of: "/", with: "-")
+                let used = Set(config.mounts.map(\.mountPoint))
+                connection.mountPath = (["/Volumes/\(base)"] + (2...9).map { "/Volumes/\(base) \($0)" })
+                    .first { !used.contains($0) && !FileManager.default.fileExists(atPath: $0) } ?? ""
+                connection.autoMount = true
                 if let backing { connection.dependencies.insert(backing) }
                 draft = connection
             } catch { localError = EditorError.display(error) }

@@ -17,11 +17,15 @@ enum IORequest: Codable, Sendable {
     case reconcileMutation(ProductionMutation)
     case fixture(FixtureRequest)
     case liveWorkload(MountSpec, [MountSpec], Bool)
+    /// A separate, unmounted SMB2 login. The password is only present when the
+    /// user typed it for this check; otherwise the saved credential is read
+    /// without interaction.
+    case smbAuthentication(SMBProfile, String?)
 
     var cancellableObservation: Bool {
         switch self {
         case .productionRead: true // ImageWriteProbe protects its short mutation window.
-        case .observe, .credentialAvailability, .authorizeExisting, .attachedDiskImage: true
+        case .observe, .credentialAvailability, .authorizeExisting, .attachedDiskImage, .smbAuthentication: true
         case .createDiskImage, .discardSMBCredential, .prepareSMBCredential, .fixture, .liveWorkload,
                 .productionMutation, .reconcileMutation, .freshSMBCredentialSession: false
         }
@@ -36,11 +40,13 @@ struct IOReply: Codable, Sendable {
     let attachedImage: AttachedImageIdentity?
     let credentialReference: CredentialReference?
     let createdImage: DiskImageCreationReceipt?
+    let smbAuthentication: SMBAuthenticationResult?
 
     init(observation: Observation? = nil, fixture: FixtureResult? = nil,
          liveWorkload: LiveValidationReport? = nil, production: ProductionReply? = nil,
          attachedImage: AttachedImageIdentity? = nil, credentialReference: CredentialReference? = nil,
-         createdImage: DiskImageCreationReceipt? = nil) {
+         createdImage: DiskImageCreationReceipt? = nil, smbAuthentication: SMBAuthenticationResult? = nil) {
+        self.smbAuthentication = smbAuthentication
         self.observation = observation
         self.fixture = fixture
         self.liveWorkload = liveWorkload
@@ -145,6 +151,8 @@ public enum IOWorkerEntry {
         case .liveWorkload(let spec, let dependencies, let compact):
             reply = IOReply(observation: nil, fixture: nil,
                             liveWorkload: await LiveWorkload.execute(spec, dependencies: dependencies, compact: compact))
+        case .smbAuthentication(let profile, let password):
+            reply = IOReply(smbAuthentication: await SMBAuthenticationCheck.run(profile, password: password))
         }
         try FileHandle.standardOutput.write(contentsOf: JSONEncoder().encode(reply))
     }

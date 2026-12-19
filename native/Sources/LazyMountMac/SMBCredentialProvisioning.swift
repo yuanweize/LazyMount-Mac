@@ -8,7 +8,7 @@ public enum SMBCredentialProvisioning {
     private static let servicePrefix = "org.lazymount.native.smb."
 
     public static func prepare(for profile: SMBProfile, password: String? = nil,
-                               worker: WorkerProcess = WorkerProcess()) async throws -> CredentialReference {
+                               worker: WorkerProcess = .service) async throws -> CredentialReference {
         if let password, password.isEmpty || password.utf8.count > 4096 {
             throw ProductionBackendError.authenticationUnavailable
         }
@@ -59,7 +59,7 @@ public enum SMBCredentialProvisioning {
     }
 
     public static func forgetUncommitted(_ reference: CredentialReference,
-                                         worker: WorkerProcess = WorkerProcess()) async {
+                                         worker: WorkerProcess = .service) async {
         for await event in worker.run(.discardSMBCredential(reference), timeout: .seconds(5), reply: IOReply.self) {
             if case .exited = event { return }
         }

@@ -87,22 +87,33 @@ struct QuickControl: View {
             Divider()
             HStack(spacing: 12) {
                 if let automatic = model.state.automatic, model.state.service == .active {
-                    Button(action: { setAutomatic(!automatic) }) {
-                        let recovering = model.state.rows.contains { $0.mutation != nil && $0.mutation != .normalUnmount }
-                        Label {
-                            if recovering { Text("Recovering") }
-                            else if automatic { Text("Automatic") }
-                            else { Text("Paused") }
-                        } icon: { Image(systemName: automatic ? "pause.circle" : "play.circle") }
+                    let recovering = model.state.rows.contains { $0.mutation != nil && $0.mutation != .normalUnmount }
+                    Label {
+                        if !automatic { Text("Maintenance paused") }
+                        else if recovering { Text("Recovering") }
+                        else { Text("Maintenance on") }
+                    } icon: {
+                        Image(systemName: automatic ? "checkmark.shield" : "pause.circle")
+                            .foregroundStyle(automatic ? LM.sea : .orange)
                     }
-                    .help(automatic ? "Pause connection and recovery" : "Resume connection and recovery")
-                    .accessibilityLabel(automatic ? "Pause connection and recovery" : "Resume connection and recovery")
+                    .font(.caption)
+                    .help(automatic ? "Automatic maintenance connects and recovers storage. Pausing keeps healthy connections mounted."
+                          : "Automatic maintenance is paused. Healthy connections stay mounted.")
+                    Group {
+                        if automatic {
+                            Button("Pause") { setAutomatic(false) }.accessibilityLabel("Pause automatic maintenance")
+                        } else {
+                            Button("Resume") { setAutomatic(true) }.accessibilityLabel("Resume automatic maintenance")
+                        }
+                    }
+                    .buttonStyle(.bordered).controlSize(.small)
                 }
                 Button("Storage Manager…", action: openManager)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(",", modifiers: .command)
                 Spacer(minLength: 6)
                 Button("Quit UI", action: quit)
+                    .help("Quit the menu and windows. The background service keeps maintaining storage.")
             }
             .padding(.horizontal, 16)
             .lineLimit(1).minimumScaleFactor(0.85)

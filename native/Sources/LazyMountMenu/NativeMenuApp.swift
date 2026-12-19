@@ -11,9 +11,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private var statusUpdates: AnyCancellable?
     private let panel = NSPopover()
 
+    private var visibilityUpdates: AnyCancellable?
+
     private func installPanel() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.item = item
+        item.isVisible = Startup.showsMenuBarIcon
+        visibilityUpdates = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: RunLoop.main)
+            .map { _ in Startup.showsMenuBarIcon }
+            .removeDuplicates()
+            .sink { [weak self] visible in
+                guard let self, let item = self.item else { return }
+                if !visible && self.panel.isShown { self.panel.performClose(nil) }
+                item.isVisible = visible
+            }
         guard let button = item.button else { return }
         button.target = self
         button.action = #selector(togglePanel)
@@ -74,6 +86,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         #endif
         if CommandLine.arguments.contains("--open-manager") {
+            showManager()
+        } else if !Startup.showsMenuBarIcon && !Startup.launchedAtLogin {
+            // Without a menu bar icon, opening the app is the way into management.
             showManager()
         } else if !UserDefaults.standard.bool(forKey: "offeredStorageSetup") {
             Task {
