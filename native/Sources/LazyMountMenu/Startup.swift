@@ -113,7 +113,7 @@ struct StartupPreferences: View {
     @State private var confirmingBundledStop = false
 
     var body: some View {
-        Toggle(isOn: Binding(get: { service == .enabled }, set: setService)) {
+        Toggle(isOn: Binding(get: { service == .enabled }, set: { setService($0) })) {
             HStack {
                 Text("Start background service at login")
                 if service == .requiresApproval { Text("Action required").foregroundStyle(.orange) }
@@ -121,7 +121,7 @@ struct StartupPreferences: View {
             }
         }
         .disabled(changing || service == .notInstalled || service == .requiresApproval)
-        Toggle(isOn: Binding(get: { ui == .enabled }, set: setUI)) {
+        Toggle(isOn: Binding(get: { ui == .enabled }, set: { setUI($0) })) {
             HStack {
                 Text("Open LazyMount at login")
                 if ui == .requiresApproval { Text("Action required").foregroundStyle(.orange) }
