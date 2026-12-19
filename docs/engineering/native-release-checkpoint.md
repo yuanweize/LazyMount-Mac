@@ -1,5 +1,9 @@
 # LazyMount distribution record
 
+## 4.1.1 · Build 30 · released and deployed · 2026-12-19
+
+[v4.1.1](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.1) at `ec8038a`. Both tag runners passed after replacing method-reference Bool bindings, which crashed Swift 6.3 IRGen. Downloaded assets matched SHA256SUMS. After a foreground `authorize-upgrade`, `check-upgrade` and `upgrade`, `~/Applications/LazyMount.app` runs the locally signed 4.1.1 Build 30. All three volumes are healthy. MacNUE passed a write/read/delete check, and its authenticated queue drained to zero. The ad hoc `/Applications` copy, rollback bundles and old local builds were moved to the Trash. Config, journal, cache and credentials are unchanged. Physical reboot and sleep/wake remain unverified.
+
 ## 4.1.0 · Build 30 · local arm64 candidate · 2026-12-19
 
 **Development complete, tests passed, not deployed.** The installed Build 21 dedicated agent remains the sole owner. SMB `Mac` and `SMB_APFS` are mounted and healthy. MacNUE (Rclone) is absent, `requiresAction`, with no rclone process. Its remote lists normally with the user's Rclone configuration. The only failure is the Build 21 worker's Keychain access to the RC control item. Its probe returns `unsupported` and its mount returns `authenticationUnavailable`.
