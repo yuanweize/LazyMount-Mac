@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.1.1 · Build 30 · 2026-12-19
+
+[Release notes](docs/releases/4.1.1.md) · [Downloads](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.1)
+
+- Add independent login and visibility options with a login item repair action. Show Automatic maintenance with Pause and Resume.
+- Test network, login, background Keychain access and mount state separately. Save SMB passwords only after a real login. Add Repair Connection.
+- Bind credential checks and Keychain items to the copy the background service runs. Warn about duplicate copies.
+- Accept an SMB password in the editor, generate Rclone control settings, connect after saving and continue to APFS image creation.
+
 ## 4.1.0 · Build 29 · 2026-12-18
 
 [Release notes](docs/releases/4.1.0.md) · [Downloads](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.0) · [Upgrade guide](docs/index.md#migrate-or-upgrade)

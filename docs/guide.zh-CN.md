@@ -1,16 +1,16 @@
-# LazyMount 4.1.0 使用指南
+# LazyMount 4.1.1 使用指南
 
 [中文首页](../README_CN.md) · [English guide](index.md) · [构建与签名](../native/README.md) · [兼容性](engineering/native-runtime.md#configuration-and-support)
 
 ## 选择安装方式
 
-- **首次使用**可从 [4.1.0 发行页](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.0)下载 Build 29。点开苹果菜单的“关于本机”，Apple 芯片选 arm64，Intel 处理器选 x86_64。最低部署目标为 macOS 13，镜像和挂载驱动的能力取决于系统。
+- **首次使用**可从 [4.1.1 发行页](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.1)下载 Build 30。点开苹果菜单的“关于本机”，Apple 芯片选 arm64，Intel 处理器选 x86_64。最低部署目标为 macOS 13，镜像和挂载驱动的能力取决于系统。
 - **已经运行旧版、观察服务或原生管理服务**时，先看[迁移与升级](#迁移与升级)。不要把下载的应用拖到原有应用上。
 - **只想查看状态**时，可以停留在观察模式。使用独立测试账户和可丢弃的存储熟悉操作，重要数据另行备份。
 
 ## 首次设置
 
-1. 下载一个 ZIP 和同一版本的 SHA256SUMS。在下载目录运行 `shasum -a 256 LazyMount-4.1.0-*.zip`，按文件名核对完整摘要。摘要只能校验文件是否一致。公开包使用 ad hoc 签名，未经 Developer ID 签名和 Apple 公证。如果 macOS 阻止启动，请保留 Gatekeeper，使用可信源码[自行构建](../native/README.md)。
+1. 下载一个 ZIP 和同一版本的 SHA256SUMS。在下载目录运行 `shasum -a 256 LazyMount-4.1.1-*.zip`，按文件名核对完整摘要。摘要只能校验文件是否一致。公开包使用 ad hoc 签名，未经 Developer ID 签名和 Apple 公证。如果 macOS 阻止启动，请保留 Gatekeeper，使用可信源码[自行构建](../native/README.md)。
 2. 将应用解压至 `~/Applications` 并保留在该位置。打开存储管理器，在“设置 → 通用”中进入存储设置向导。启用后台服务，按系统提示批准登录项。不要同时安装独立的开发用 LaunchAgent。
 3. 先在观察模式核对卷和依赖。确认没有其他程序管理这些存储，再启用原生管理。启用前逐一核对自动连接选项。首次激活后，服务会自动维护已开启自动连接的卷。
 

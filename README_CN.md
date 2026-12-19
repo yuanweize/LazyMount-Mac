@@ -4,12 +4,12 @@
 在 macOS 菜单栏统一管理 SMB 共享、APFS 磁盘镜像和 Rclone 云盘。</p>
 
 <p align="center">
-  <a href="https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.0"><img src="https://img.shields.io/badge/macOS_13%2B-v4.1.0-117D78?logo=apple" alt="LazyMount 4.1.0 for macOS 13 and later"></a>
+  <a href="https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.1"><img src="https://img.shields.io/badge/macOS_13%2B-v4.1.1-117D78?logo=apple" alt="LazyMount 4.1.1 for macOS 13 and later"></a>
   <a href="https://github.com/yuanweize/LazyMount-Mac/actions/workflows/native-swift.yml"><img src="https://github.com/yuanweize/LazyMount-Mac/actions/workflows/native-swift.yml/badge.svg?branch=main" alt="Native Swift CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-48648C" alt="MIT license"></a>
 </p>
 <p align="center">
-  <strong>下载 4.1.0</strong>　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.1.0/LazyMount-4.1.0-arm64.zip"><strong>Apple silicon</strong></a>　·　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.1.0/LazyMount-4.1.0-x86_64.zip"><strong>Intel</strong></a>　·　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.1.0/SHA256SUMS">SHA256SUMS</a>
+  <strong>下载 4.1.1</strong>　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.1.1/LazyMount-4.1.1-arm64.zip"><strong>Apple silicon</strong></a>　·　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.1.1/LazyMount-4.1.1-x86_64.zip"><strong>Intel</strong></a>　·　<a href="https://github.com/yuanweize/LazyMount-Mac/releases/download/v4.1.1/SHA256SUMS">SHA256SUMS</a>
 </p>
 <p align="center"><a href="README.md">English</a> · <a href="#快速开始">安装</a> · <a href="docs/guide.zh-CN.md#迁移与升级">升级</a> · <a href="docs/guide.zh-CN.md">使用指南</a> · <a href="docs/engineering/native-runtime.md">技术架构</a> · <a href="CONTRIBUTING.md">参与贡献</a></p>
 
@@ -57,7 +57,7 @@
 
 **已经在用 LazyMount？** 请保留原签名和唯一的后台服务，先阅读[迁移与升级](docs/guide.zh-CN.md#迁移与升级)。切勿用公开 ZIP 覆盖正在运行的 Active 安装。
 
-1. **选择芯片版本。** 下载 [4.1.0 安装包与校验和](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.0)。运行 `shasum -a 256 LazyMount-4.1.0-*.zip`，按文件名核对完整摘要。
+1. **选择芯片版本。** 下载 [4.1.1 安装包与校验和](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.1)。运行 `shasum -a 256 LazyMount-4.1.1-*.zip`，按文件名核对完整摘要。
 2. **从观察模式开始。** 在全新账户中将应用解压到 `~/Applications`。打开“存储管理器 → 设置 → 通用”中的存储设置向导，启用后台服务，按系统提示批准登录项。
 3. **从一个连接开始。** 先核实共享，再添加依赖它的镜像。确认有独立备份且没有其他程序接管这些卷。[4.1](docs/releases/4.1.0.md) 首次激活后默认维护已启用自动连接的卷。暂停维护后仍会监测状态，不再发起新的自动连接和恢复。
 

@@ -1,10 +1,10 @@
-# Using LazyMount 4.1.0
+# Using LazyMount 4.1.1
 
 [English overview](../README.md) · [简体中文](guide.zh-CN.md) · [Build guide](../native/README.md) · [Compatibility and recovery](engineering/native-runtime.md)
 
 ## Choose an installation path
 
-[LazyMount 4.1.0](releases/4.1.0.md) ships as **Build 29**. The public ZIPs target macOS 13 or later. Test the required disk image and filesystem features on disposable storage first. Use a separate account or machine for evaluation. A release checksum cannot establish publisher identity.
+[LazyMount 4.1.1](releases/4.1.1.md) ships as **Build 30**. The public ZIPs target macOS 13 or later. Test the required disk image and filesystem features on disposable storage first. Use a separate account or machine for evaluation. A release checksum cannot establish publisher identity.
 
 | Starting point | Next step |
 | --- | --- |
@@ -15,7 +15,7 @@
 
 ## First launch
 
-1. Download your architecture's ZIP and SHA256SUMS from the [same release](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.0). Run `shasum -a 256 LazyMount-*.zip` and compare the entire digest with the line for that filename. This checks file integrity. Both archives use ad hoc signing without Developer ID or Apple notarization. Keep Gatekeeper enabled. If macOS blocks launch, use a trusted local build.
+1. Download your architecture's ZIP and SHA256SUMS from the [same release](https://github.com/yuanweize/LazyMount-Mac/releases/tag/v4.1.1). Run `shasum -a 256 LazyMount-*.zip` and compare the entire digest with the line for that filename. This checks file integrity. Both archives use ad hoc signing without Developer ID or Apple notarization. Keep Gatekeeper enabled. If macOS blocks launch, use a trusted local build.
 2. On a clean account, unpack once into `~/Applications`. Keep the app there. Open it and choose **Storage Manager → Settings → General → Set Up Storage**. If an older installation appears, follow the migration section below.
 3. Choose **Enable Background Service** and grant Login Items approval if prompted. Wait for the service to report its state. The bundled service uses macOS Service Management. Never register the separate developer LaunchAgent alongside it.
 4. Review the paths and identity of each connection. During observation the service can inspect storage without taking management control. Only on a fresh machine with no competing writer, choose **Enable Native Storage Management**. Check which connections have automatic mounting enabled before activation. Maintenance starts automatically for those connections.
