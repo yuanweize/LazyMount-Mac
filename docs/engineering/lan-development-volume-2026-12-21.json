@@ -1,0 +1,70 @@
+{
+  "method": "single attached-volume session, warm readback, not a recovery test",
+  "platform": "Darwin",
+  "machine": "arm64",
+  "fixture": {
+    "files": 2000,
+    "updates": 500,
+    "payload_mib": 32
+  },
+  "local": {
+    "payload_mib": 32,
+    "readback_sha256_match": true,
+    "write_fsync_rename_ms": 26.94,
+    "warm_read_hash_ms": 15.08,
+    "exclusive_existing_file_rejected": true,
+    "git_initial_add_ms": 618.88,
+    "git_commit_ms": 34.94,
+    "git_update_add_ms": 209.92,
+    "git_status_samples_ms": [
+      40.5,
+      43.02,
+      42.26,
+      32.99,
+      24.61
+    ],
+    "git_status_median_ms": 40.5,
+    "git_switch_samples_ms": [
+      65.37,
+      59.05,
+      62.17,
+      61.63
+    ],
+    "git_switch_median_ms": 61.900000000000006,
+    "git_local_transport_clone_ms": 167.17,
+    "git_fsck_ms": 27.11,
+    "git_heads_match": true
+  },
+  "mounted": {
+    "payload_mib": 32,
+    "readback_sha256_match": true,
+    "write_fsync_rename_ms": 28.75,
+    "warm_read_hash_ms": 12.33,
+    "exclusive_existing_file_rejected": true,
+    "git_initial_add_ms": 1787.26,
+    "git_commit_ms": 37.65,
+    "git_update_add_ms": 635.04,
+    "git_status_samples_ms": [
+      23.27,
+      19.46,
+      24.17,
+      21.32,
+      17.38
+    ],
+    "git_status_median_ms": 21.32,
+    "git_switch_samples_ms": [
+      322.62,
+      344.17,
+      160.32,
+      145.55
+    ],
+    "git_switch_median_ms": 241.47,
+    "git_local_transport_clone_ms": 674.94,
+    "git_fsck_ms": 27.13,
+    "git_heads_match": true
+  },
+  "observed_utc": "2026-12-21",
+  "installed_runtime": "4.1.1 Build 30",
+  "macos": "27.0.1",
+  "scope": "Anonymized single Mac and NAS measurement; not live benchmark telemetry."
+}

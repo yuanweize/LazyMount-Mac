@@ -46,6 +46,10 @@ Updates checks GitHub releases. A compatible dedicated installation can stage an
 - **Rclone** · Configure a named remote in Rclone first. Select a compatible executable and a dedicated cache for that mount. Keep the same cache and flags across recovery. Never start another process on that cache. Check Transfers before disconnecting.
 - **Daily use** · Click the menu item for quick controls or open Storage Manager for details. Use Storage → Topology to see dependencies. For planned work pause automatic mounting, close clients, wait for writes and disconnect children before parents. Resume only after verification.
 
+## Use a LAN volume for development
+
+Mount the SMB share, then its dependent APFS image, and keep a single writer. After moving worktrees, verify their physical paths. Do not write to a fallback directory if the mount is absent. [Development-volume measurements, usage advice and a disposable smoke test](engineering/lan-development-volume.md).
+
 ## Migrate or upgrade
 
 **Shell versions and early observers.** Inspect the old installation offline through Set Up Storage. Keep original files, credentials, launch jobs and cache for rollback. Imported profiles start disabled. Resolve unverified IDs separately. The [migration procedure](engineering/native-runtime.md#migration-and-rollback) requires exclusive ownership and a maintenance window. Importing settings cannot retire a running writer.

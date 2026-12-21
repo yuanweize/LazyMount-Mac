@@ -65,6 +65,10 @@ Before shutting down the NAS, pause automation and close the library. Disconnect
 
 **Nine languages** · English, 简体中文, 繁體中文, Čeština, Deutsch, Español, Français, 日本語, 한국어
 
+## Develop on a LAN NAS
+
+One LAN setup passed Git status and object-connectivity checks for **56/56 repositories** after moving to an SMB-backed APFS image. A follow-up verified a 32 MiB write-and-readback; staging and clone still took materially longer than on SSD. Keep caches and database files local, and verify recovery separately. [Measured results and practical setup](docs/engineering/lan-development-volume.md).
+
 ## One Swift service behind the menu
 
 Quit the menu and your mounts stay managed. SwiftUI and `lazymountctl` share one per-user service over a local socket. It records operations before starting them, hands blocking work to short-lived workers and checks the actual volume after an interruption. Unrelated drives can keep working while an uncertain operation waits for review.
