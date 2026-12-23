@@ -31,7 +31,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: test "$(uname -m)" = "${{ matrix.arch }}"
       - name: Check release version
         id: release
@@ -67,7 +67,7 @@ jobs:
       # Exercise that same build instead of compiling release a second time.
       - name: Headless IPC, journal and restart
         run: python3 native/scripts/test-runtime-ipc.py native/.build/preview/LazyMount.app/Contents/MacOS/lazymount-runtime
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: lazymount-${{ matrix.arch }}
           if-no-files-found: error
@@ -86,7 +86,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.disposable_apfs
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: |
           sw_vers
           [[ "$(/usr/sbin/diskutil image attach --help)" == *--noMount* ]]
